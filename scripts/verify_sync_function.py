@@ -49,24 +49,24 @@ MARKER = "__synccheck__"
 # (scope, collection, doc body satisfying that collection's sync function's
 # required-field checks, expected primary channel)
 CHECKS = [
-    ("catalog", "stores", {"storeId": MARKER, "name": "Sync Check Store"}, f"store-{MARKER}"),
-    ("catalog", "menu_items", {"itemId": MARKER, "name": "Sync Check Item", "station": "ESPRESSO_BAR"}, "public-menu"),
-    ("catalog", "modifiers", {"modifierId": MARKER, "modifierType": "SIZE"}, "public-menu"),
-    ("people", "employees", {"employeeId": MARKER, "storeId": MARKER, "role": "BARISTA"}, f"store-{MARKER}-staff"),
-    ("people", "customers", {"customerId": MARKER}, f"user-{MARKER}"),
+    ("pos", "stores", {"storeId": MARKER, "name": "Sync Check Store"}, f"store-{MARKER}"),
+    ("pos", "menu_items", {"itemId": MARKER, "name": "Sync Check Item", "station": "ESPRESSO_BAR"}, "public-menu"),
+    ("pos", "modifiers", {"modifierId": MARKER, "modifierType": "SIZE"}, "public-menu"),
+    ("pos", "employees", {"employeeId": MARKER, "storeId": MARKER, "role": "BARISTA"}, f"store-{MARKER}-staff"),
+    ("pos", "customers", {"customerId": MARKER}, f"user-{MARKER}"),
     (
-        "operations",
+        "pos",
         "orders",
         {"storeId": MARKER, "orderStatus": "PAID", "items": [{"station": "ESPRESSO_BAR"}]},
         f"store-{MARKER}",
     ),
     (
-        "operations",
+        "pos",
         "order_status_events",
         {"orderId": MARKER, "storeId": MARKER, "toStatus": "PAID"},
         f"store-{MARKER}",
     ),
-    ("inventory", "stock_levels", {"storeId": MARKER, "ingredientId": MARKER}, f"store-{MARKER}"),
+    ("pos", "stock_levels", {"storeId": MARKER, "ingredientId": MARKER}, f"store-{MARKER}"),
 ]
 
 IMPORT_WAIT_SECONDS = 5

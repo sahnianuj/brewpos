@@ -8,13 +8,41 @@ venv/
 # Environment
 .env
 
+# Edge Server - config.json/users.json hold real credentials (upstream
+# App User password from story 3 onward, user password hashes always).
+# Commit edge-server/etc/config.example.json instead. databases/ is
+# runtime-generated .cblite2 state, never committed either.
+edge-server/etc/config.json
+edge-server/etc/users.json
+edge-server/databases/
+
 # Editors / OS
 .DS_Store
 .vscode/
 .idea/
+
+# Claude Code - local-only settings (permission allowlists etc.), personal
+# per-machine, not meant to be shared/committed.
+.claude/settings.local.json
 
 # Full-length demo recordings - too large/binary to version control.
 # Keep only the small preview GIF in docs/media/; host the full clip
 # externally (YouTube/Loom/GitHub release asset) if needed.
 docs/media/*.mp4
 docs/media/*.mov
+
+# Node (webapp/ has its own .gitignore too; this catches node_modules
+# anywhere else in the repo as well).
+node_modules/
+
+# Android / Gradle / Kotlin build output (apps/label_station_native has no
+# .gitignore of its own, and apps/label_station's Flutter-generated one
+# doesn't cover its nested android/build/ - both leaked real build
+# artifacts, thousands of files, into `git status` before this was added).
+# Unanchored on purpose, to catch these at any depth.
+.gradle/
+build/
+*.apk
+*.dex
+.cxx/
+local.properties

@@ -1,25 +1,33 @@
 # Data Model
 
-Bucket: **`brew`** — 4 scopes, 8 collections. Scopes group documents
-by lifecycle/ownership (who writes them, how often, who needs to sync
-them), which is also how the App Services channel/role design in
-`sync-gateway/` is organized.
+Bucket: **`brew`** — 1 scope (`pos`), 8 collections.
 
 ```
 brew
-├── catalog                    (managed by store managers, low write volume)
-│   ├── stores
-│   ├── menu_items
-│   └── modifiers
-├── people                     (staff + loyalty profiles)
-│   ├── employees
-│   └── customers
-├── operations                 (the hot path - every order touches this)
-│   ├── orders
-│   └── order_status_events
-└── inventory                  (per-store stock, decremented on order)
-    └── stock_levels
+└── pos
+    ├── stores               (managed by store managers, low write volume)
+    ├── menu_items
+    ├── modifiers
+    ├── employees            (staff + loyalty profiles)
+    ├── customers
+    ├── orders               (the hot path - every order touches this)
+    ├── order_status_events
+    └── stock_levels         (per-store stock, decremented on order)
 ```
+
+**Revision note**: this used to be 4 scopes (`catalog`/`people`/
+`operations`/`inventory`), grouping collections by lifecycle/ownership.
+Collapsed to one scope so Edge Server (which now sits in front of the
+*entire* app, not just one label-printing device - see
+`docs/edge-server-design.md` and the edge-demo-release epic) only needs a
+single App Endpoint and a single `replications` entry instead of 4 - App
+Services ties one App Endpoint to exactly one scope, so 4 scopes meant 4
+endpoints, 4 credentials, and a 4x-repeated `edge-server/etc/config.json`.
+Access control is unaffected by this: it was always collection-level (both
+in App Services' channel-per-collection sync functions and in Edge Server's
+own local `access` permission map), never scope-level - so nothing about
+*who can read/write what* changed, only how many endpoints/replications
+blocks it takes to express it.
 
 ## Entity-relationship overview
 
@@ -52,7 +60,7 @@ in a demo:
 
 ## Collections
 
-### `catalog.stores` — key `store::{storeId}`
+### `pos.stores` — key `store::{storeId}`
 ```json
 {
   "type": "store",
@@ -66,7 +74,7 @@ in a demo:
 }
 ```
 
-### `catalog.menu_items` — key `menu_item::{itemId}`
+### `pos.menu_items` — key `menu_item::{itemId}`
 ```json
 {
   "type": "menu_item",
@@ -89,12 +97,12 @@ in a demo:
   "isActive": true
 }
 ```
-`recipe.ingredients[].ingredientId` is the link into `inventory.stock_levels`.
+`recipe.ingredients[].ingredientId` is the link into `pos.stock_levels`.
 `imageSource` is currently always `placeholder` (a generated,
 brand-neutral card) — see README for why. The field also accepts
 `wikimedia_commons` if you swap in verified real photos later.
 
-### `catalog.modifiers` — key `modifier::{modifierId}`
+### `pos.modifiers` — key `modifier::{modifierId}`
 ```json
 {
   "type": "modifier",
@@ -107,7 +115,7 @@ brand-neutral card) — see README for why. The field also accepts
 }
 ```
 
-### `people.employees` — key `employee::{employeeId}`
+### `pos.employees` — key `employee::{employeeId}`
 ```json
 {
   "type": "employee",
@@ -121,7 +129,7 @@ brand-neutral card) — see README for why. The field also accepts
 }
 ```
 
-### `people.customers` — key `customer::{customerId}`
+### `pos.customers` — key `customer::{customerId}`
 ```json
 {
   "type": "customer",
@@ -134,7 +142,7 @@ brand-neutral card) — see README for why. The field also accepts
 }
 ```
 
-### `operations.orders` — key `order::{storeId}::{yyyyMMdd}::{seq}`
+### `pos.orders` — key `order::{storeId}::{yyyyMMdd}::{seq}`
 ```json
 {
   "type": "order",
@@ -169,7 +177,7 @@ brand-neutral card) — see README for why. The field also accepts
 `QUEUED → IN_PREPARATION → READY` independently per station - the order
 only advances once every line item has.
 
-### `operations.order_status_events` — key `event::{orderId}::{seq}`
+### `pos.order_status_events` — key `event::{orderId}::{seq}`
 ```json
 {
   "type": "order_status_event",
@@ -188,7 +196,7 @@ Append-only audit trail (`scope` is `ORDER` or `LINE_ITEM`). This is the
 collection a KDS ticket's history or a "where's my order" screen would
 tail.
 
-### `inventory.stock_levels` — key `stock::{storeId}::{ingredientId}`
+### `pos.stock_levels` — key `stock::{storeId}::{ingredientId}`
 ```json
 {
   "type": "stock_level",
@@ -210,12 +218,12 @@ these targeted secondary indexes:
 
 | Index | Collection | Keys | Backs |
 |---|---|---|---|
-| `idx_orders_store_status` | `operations.orders` | `storeId, orderStatus, createdAt` | KDS queues, pickup board |
-| `idx_orders_orderId` | `operations.orders` | `orderId` | Order lookup by orderId |
-| `idx_orders_customer` | `operations.orders` | `customerId` | Customer order history |
-| `idx_events_orderId` | `operations.order_status_events` | `orderId, timestamp` | Order audit trail |
-| `idx_employees_store` | `people.employees` | `storeId` | Staff roster / KDS login |
-| `idx_stock_store` | `inventory.stock_levels` | `storeId` | Manager stock view |
+| `idx_orders_store_status` | `pos.orders` | `storeId, orderStatus, createdAt` | KDS queues, pickup board |
+| `idx_orders_orderId` | `pos.orders` | `orderId` | Order lookup by orderId |
+| `idx_orders_customer` | `pos.orders` | `customerId` | Customer order history |
+| `idx_events_orderId` | `pos.order_status_events` | `orderId, timestamp` | Order audit trail |
+| `idx_employees_store` | `pos.employees` | `storeId` | Staff roster / KDS login |
+| `idx_stock_store` | `pos.stock_levels` | `storeId` | Manager stock view |
 
 The KDS queue query is the one worth reading end to end
 (`app/repositories/order_repo.py::list_station_queue`, admin-tooling only
@@ -223,7 +231,7 @@ now) - it's a straight `UNNEST` over `orders.items`:
 
 ```sql
 SELECT o.orderId, o.storeId, o.customerId, o.createdAt, i.*
-FROM `brew`.`operations`.`orders` AS o
+FROM `brew`.`pos`.`orders` AS o
 UNNEST o.items AS i
 WHERE o.storeId = $storeId
   AND i.station = $station
@@ -235,26 +243,36 @@ ORDER BY o.createdAt
 The live app runs the local equivalent of this same query inside the
 browser - see below.
 
-## Local queries in the browser (Couchbase Lite for JavaScript)
+## Local queries in the browser (Edge Server REST, not Couchbase Lite)
 
-The live app (`app/static/js/cbl/`) never runs the server-side query
-above. Instead, each browser tab keeps its own local copy of whatever
-collections/channels it's synced (via a `Replicator`), and queries that
-local copy with the same N1QL/SQL++ dialect - just addressed differently,
-since there's no bucket locally, only collections:
+**Revision note**: the app used to run entirely on Couchbase Lite for
+JavaScript, each browser tab syncing straight to Capella App Services.
+That's gone - Couchbase Lite for JavaScript cannot connect to Edge Server
+at all (a documented SDK limitation, see `docs/edge-server-design.md` §3),
+and the whole point of this rewrite is for every screen to sit behind Edge
+Server, not Capella directly. The live app (`webapp/src/edge/`) now talks
+to Edge Server's plain REST API instead: ad-hoc SQL++ queries via
+`POST /{keyspace}/_query`, document CRUD via keyspace-addressed `GET`/
+`PUT`, and live updates via Edge Server's changes-feed (SSE) rather than a
+local `Query.addChangeListener`. See `docs/edge-server-design.md` §1/§3b
+and the edge-demo-release story docs for the confirmed REST semantics.
 
-- No `` `brew`. `` bucket prefix.
-- The scope and collection are combined into one backtick-quoted,
-  dotted identifier: `` `operations.orders` `` instead of
-  `` `brew`.`operations`.`orders` `` - see `COLLECTIONS` in
-  `app/static/js/cbl/client.js` for the full list of 8.
+Addressing differs from both the old browser-local convention and the
+Server SDK's bucket-qualified one:
 
-The Espresso/Warming KDS screens' live query (`app/static/js/kds.js`) is
-the direct local analog of the query above:
+- Edge Server's REST query endpoint is addressed by URL path
+  (`/store.pos.orders/_query`), and the query body's `FROM` clause uses a
+  literal `FROM _` - the collection is already implied by the path, not
+  named again inside the query (confirmed empirically against a live Edge
+  Server instance - see `edge-server/README.md`'s "Story 2" section).
+
+The Espresso/Warming KDS screens' live query is the direct analog of the
+server-side query above, run against Edge Server instead of Capella
+directly:
 
 ```sql
 SELECT META(o).id AS orderKey, o.orderId, o.storeId, o.customerId, o.createdAt, i.*
-FROM `operations.orders` AS o
+FROM _ AS o
 UNNEST o.items AS i
 WHERE o.storeId = $storeId
   AND i.station = $station
@@ -263,18 +281,12 @@ WHERE o.storeId = $storeId
 ORDER BY o.createdAt
 ```
 
-Registered via `Query.addChangeListener(...)` (see
-`app/static/js/cbl/query.js::liveQuery`) rather than `.execute()`, so the
-callback re-fires automatically whenever synced data changes - this is
-what replaced polling entirely.
+Re-run on every relevant changes-feed event (see `webapp/src/edge/query.js`'s
+`useLiveQuery` hook) rather than incrementally diffed - the simplest
+correct approach for this demo's scale, and the direct replacement for the
+old `Query.addChangeListener` live-query pattern.
 
-**Note on `scope.collection` naming**: Couchbase Lite for JavaScript is a
-very new SDK (GA'd Nov 2025); this dotted-name convention is confirmed
-against its published `.d.ts` type declarations and official docs as of
-writing, but hasn't been exercised against a live App Services endpoint in
-this repo yet - see the README's Troubleshooting section.
-
-## Client-generated document ids (browser writes only)
+## Client-generated document ids (Register writes only)
 
 The Server SDK admin path (`order_repo.py::next_sequence`) generates
 order/event ids from a centralized atomic KV counter
@@ -283,10 +295,12 @@ an offline-first app with many potential concurrent writers (multiple
 registers, KDS stations): two offline registers could hand out the same
 sequence number.
 
-`app/static/js/cbl/ids.js` uses a different, deliberately incompatible
-scheme for anything created in the browser: a sortable timestamp plus a
-short random suffix, e.g. `order::10492::20260812T193045123::a1b2` /
+`webapp/src/edge/ids.js` (ported from the old `app/static/js/cbl/ids.js`,
+unchanged - it was already pure, framework-agnostic logic) uses a
+different, deliberately incompatible scheme for anything created by the
+Register: a sortable timestamp plus a short random suffix, e.g.
+`order::10492::20260812T193045123::a1b2` /
 `ORD-10492-20260812T193045123-a1b2`. Both schemes coexist in the same
-`operations.orders` collection without conflict - they're just two valid
+`pos.orders` collection without conflict - they're just two valid
 ways to generate a unique key, chosen per write path based on its
 concurrency model.

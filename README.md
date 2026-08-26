@@ -1,4 +1,4 @@
-# Brew POS Demo (Couchbase Capella + App Services + Couchbase Lite)
+# Brew POS Demo (Couchbase Capella + Edge Server + React)
 
 A working point-of-sale demo modeled on how a modern coffee shop chain splits an
 order across fulfillment stations - a register that takes the order, an
@@ -6,16 +6,16 @@ espresso bar and a warming station that each see only their own line
 items, and a pickup board that lights up once every item is ready. It
 exists to show a customer two things at once: a realistic **document data
 model** for a high-throughput retail order system, and **real edge sync in
-action** - every screen is a browser tab running its own local
-[Couchbase Lite for JavaScript](https://docs.couchbase.com/couchbase-lite-javascript/current/index.html)
-database, kept live by **Capella App Services** over channel-scoped
-replication. No polling, no backend API for the app itself - a write on the
-Register shows up on the right KDS screen because a Sync Gateway channel
-routed it there, which you can watch happen.
+action** - Register, KDS, Pickup, Manager, and a Label Station are all
+one React app, every role talking to **Couchbase Edge Server** over REST
++ Server-Sent Events, which in turn syncs to **Capella App Services**. No
+polling in the app itself - a write on the Register shows up on the right
+KDS screen live because Edge Server's changes-feed pushed it there, which
+you can watch happen.
 
 Sample data for every collection lives in `data/samples/`; loading it into
-Capella (so App Services has something to sync from) is a one-time admin
-step, covered below.
+Capella (so App Services, and through it Edge Server, has something to
+sync from) is a one-time admin step, covered below.
 
 ## Demo
 
@@ -42,62 +42,60 @@ no refresh, no polling.
 ## Architecture
 
 ```
- Register (/pos)      Espresso KDS         Warming KDS          Pickup Board        Manager
-      │                     │                    │                    │                │
-      ▼                     ▼                    ▼                    ▼                ▼
- ┌─────────────────────────────────────────────────────────────────────────────────────────┐
- │           Couchbase Lite for JavaScript - one local IndexedDB database per tab          │
- │     local SQL++ queries (live, reactive)      1-4 Replicators per page (continuous,     │
- │                                                 one per scope it needs - see below)     │
- └───────────────────────────────────────────────────────┬─────────────────────────────────┘
-                                                           │  wss://.../catalog
-                                                           │  wss://.../people       (4 App
-                                                           │  wss://.../operations   Endpoints,
-                                                           │  wss://.../inventory    1 per scope)
-                                                           ▼
-                                        Capella App Services (Sync Gateway)
-                                        sync-functions.js route every write by channel
-                                                           │
-                                                           ▼
-                                                   Capella Server
-                                              bucket `brew` (source of truth)
+       Browser (webapp/, one React SPA, role picked at first launch per tab)
+   Register | KDS Espresso | KDS Warming | Pickup | Manager | Label Station
+                                    │
+                                    │  fetch() - Basic auth per device role,
+                                    │  REST CRUD + SQL++ _query + SSE changes-feed
+                                    ▼
+                    Caddy proxy (edge-server/, CORS + HTTPS/HTTP2)
+                                    │
+                                    ▼
+                     Edge Server (Docker, edge-server/)
+              local db `store`, single scope `pos`, all 8 collections
+              local users.json: one credential per role, collection-level
+                                 read/write (no channel concept locally)
+                                    │  1 `replications` entry
+                                    ▼
+                Capella App Services - single `pos` App Endpoint
+                       sync-functions.js route every write by channel
+                                    │
+                                    ▼
+                          Capella Server bucket `brew`
 ```
 
-FastAPI (`app/main.py`) only serves the page shells, static JS/CSS, and
-injects the App Services connection details into each page
-(`window.APP_SERVICES_CONFIG`) - it never touches order/menu data itself.
-All of that lives in `app/static/js/cbl/`, loaded with **zero build
-tooling**: `@couchbase/lite-js` ships a real browser ESM bundle, imported
-straight from a CDN (`app/static/js/cbl/client.js`) - no npm install, no
-webpack/vite.
-
-**Why 1-4 Replicators per page, not 1**: Capella App Services ties each App
-Endpoint to exactly one scope, so this data model's 4 scopes need 4 App
-Endpoints (4 connection URLs). A page that needs collections from more than
-one scope - Register needs all 4 - runs one `Replicator` per scope it
-touches, all against the same local database. See
-[Configuring App Services](#configuring-app-services) for the full setup.
+**Why Edge Server sits in the middle at all, not just Capella directly**:
+Couchbase Lite for JavaScript cannot connect to Edge Server at all (a
+documented SDK limitation). So every role talks to Edge Server over plain
+REST/SSE instead (`webapp/src/edge/`, no Couchbase Lite anywhere in the
+browser), and Edge Server is the thing that actually replicates to
+Capella. This also means the store keeps working over its own LAN even if
+the WAN link to Capella drops - see [Guided demo script](#guided-demo-script)'s
+offline-resilience step.
 
 The Couchbase **Server SDK** (`app/db.py`, `app/repositories/`,
-`app/services/order_service.py`) still exists, but only for the one-time
-admin scripts in `scripts/` that provision the bucket and load reference
-data - App Services needs something to sync *from*. The live app never
-imports them.
+`app/services/order_service.py`) backs the one-time admin scripts in
+`scripts/` that provision the bucket and load reference data - App
+Services (and Edge Server, downstream of it) needs something to sync
+*from*. Neither the live app nor Edge Server imports them.
 
 ## Data model
 
-Bucket **`brew`**, 4 scopes, 8 collections:
+Bucket **`brew`**, 1 scope, 8 collections:
 
 | Scope | Collection | Holds |
 |---|---|---|
-| `catalog` | `stores`, `menu_items`, `modifiers` | Reference data - stores, drink/food recipes, milk/syrup/topping pricing |
-| `people` | `employees`, `customers` | Staff roster + loyalty profiles |
-| `operations` | `orders`, `order_status_events` | The order itself, plus an append-only audit trail of every status change |
-| `inventory` | `stock_levels` | Per-store ingredient stock, decremented as orders are placed |
+| `pos` | `stores`, `menu_items`, `modifiers` | Reference data - stores, drink/food recipes, milk/syrup/topping pricing |
+| `pos` | `employees`, `customers` | Staff roster + loyalty profiles |
+| `pos` | `orders`, `order_status_events` | The order itself, plus an append-only audit trail of every status change |
+| `pos` | `stock_levels` | Per-store ingredient stock, decremented as orders are placed |
+
+One scope keeps this simple end to end: Edge Server needs exactly one App
+Endpoint and one `replications` entry to sync all 8 collections.
 
 Full schema, one real sample document per collection, the
 entity-relationship diagram, and the exact N1QL/SQL++ indexes/queries this
-app runs (both server-side and locally in the browser):
+app runs (both server-side and via Edge Server's REST `_query`):
 **[docs/data-model.md](docs/data-model.md)**.
 
 **A note on menu images**: each `menu_item` has an `imageUrl` +
@@ -107,10 +105,11 @@ from your own DAM for a customer-facing build.
 
 ## Prerequisites
 
-- Python 3.10+ (for the one-time admin scripts only)
-- A modern browser: **Safari 17+, Chrome 142+, or Firefox 144+** (Couchbase
-  Lite for JavaScript's minimums). Avoid private/incognito windows - they
-  can restrict IndexedDB and make sync unreliable.
+- **Docker** (for Edge Server + its CORS/HTTPS proxy).
+- **Node.js 20+** and npm (for `webapp/`).
+- **Python 3.10+** (for the one-time admin scripts only - not the live app).
+- A modern browser. Self-signed-cert trust for Edge Server's local HTTPS
+  proxy needs a one-time step - see [Running the app](#running-the-app).
 - A Couchbase Capella cluster (a free trial cluster is enough) with:
   1. A bucket named `brew` (Databases → your cluster → Buckets →
      Create Bucket - Capella ties bucket creation to storage/pricing
@@ -120,8 +119,8 @@ from your own DAM for a customer-facing build.
      on that bucket, for the admin scripts.
   3. Your machine's IP allowed (Settings → Allowed IP Addresses), or
      "Allow Access from Anywhere" for a throwaway demo cluster.
-  4. **Capella App Services** enabled on that cluster, for the live app -
-     see [Configuring App Services](#configuring-app-services).
+  4. **Capella App Services** enabled on that cluster, with a single
+     `pos` App Endpoint - see [Configuring App Services](#configuring-app-services).
 
 ## Setup
 
@@ -135,7 +134,7 @@ cp .env.example .env
 # edit .env: CB_CONN_STRING / CB_USERNAME / CB_PASSWORD from Capella's
 # "Connect" tab and the DB credential you created above
 
-python scripts/setup_capella.py    # creates scopes/collections + indexes
+python scripts/setup_capella.py    # creates the `pos` scope/collections + indexes
 python scripts/seed_data.py        # loads data/samples/*.json
 ```
 
@@ -157,146 +156,174 @@ partway through its lifecycle (some left `PAID`, some `IN_PREPARATION`,
 > Tools (`xcode-select --install`); on Linux, `cmake` + a C++ compiler.
 > See [Troubleshooting](#troubleshooting) if `pip install` fails there.
 
+Next, stand up Edge Server itself and give it a credential of its own on
+Capella:
+
+```bash
+cd edge-server
+docker compose up -d                                 # Edge Server + Caddy CORS/HTTPS proxy
+cd ..
+python scripts/create_edge_server_upstream_user.py    # grants Edge Server's own credential on Capella
+```
+
+`edge-server/etc/users.json` ships with one local-device credential per
+role (`register-1`, `kds-1`, `pickup-1`, `manager-1`, `label-1`) - see
+[webapp/README.md](webapp/README.md) for the actual passwords and
+[docs/stories/edge-demo-release/04-define-local-device-rbac.md](docs/stories/edge-demo-release/04-define-local-device-rbac.md)
+for how that file works and what each role can touch.
+
 ## Configuring App Services
 
-This is what makes the live app actually sync - **[sync-gateway/app-services-setup.md](sync-gateway/app-services-setup.md)**
-covers it in full, step by step (this data model's 4 scopes each need their
-own App Endpoint - not one shared endpoint - plus CORS, the channel/role
-table, a working demo credential, and how to verify it's connected). Short
-version:
+This is what gives Edge Server something to sync from -
+**[sync-gateway/app-services-setup.md](sync-gateway/app-services-setup.md)**
+covers it in full, step by step (one `pos` App Endpoint, the channel/role
+table, and how to verify it's connected). Short version:
 
 ```bash
 # in .env, after following the setup doc above:
 APP_SERVICES_BASE_URL=wss://<app-id>.apps.cloud.couchbase.com:4984
-APP_SERVICES_USERNAME=demo-web-app
-APP_SERVICES_PASSWORD=...
+EDGE_SERVER_UPSTREAM_USERNAME=store-10492-edge
+EDGE_SERVER_UPSTREAM_PASSWORD=...
 ```
 
-You can skip this and still run the app - every page falls back to its
-local, unsynced database with a clear amber banner explaining why, instead
-of hanging or failing silently.
+This App Endpoint's CORS setting doesn't need to be enabled - the browser
+never talks to App Services directly in this app, only Edge Server does
+(server-to-server, not subject to browser CORS at all).
 
 ## Running the app
 
 ```bash
-uvicorn app.main:app --reload
+cd edge-server
+docker compose up -d       # if not already running - see Setup above
+
+cd ../webapp
+npm install                # first time only
+npm run dev                # http://localhost:5173
 ```
 
-Then open:
+Open `http://localhost:5173` - there's a single URL, not one per role.
+First load shows a device-setup screen: enter Edge Server's host/port
+(defaults to `localhost` / `8443`) and a role credential, and that
+browser tab becomes that role for the session. Open more tabs (a fresh
+tab, not "Duplicate Tab") to run several roles side by side from one
+laptop.
 
-| Page | URL | Role |
+**Device credentials** (from `edge-server/etc/users.json`):
+
+| Role | Username | Password |
 |---|---|---|
-| Landing page / demo guide | http://localhost:8000/ | - |
-| Register | http://localhost:8000/pos | Cashier taking an order |
-| Espresso KDS | http://localhost:8000/kds/espresso | Barista |
-| Warming KDS | http://localhost:8000/kds/warming | Warming partner |
-| Pickup board | http://localhost:8000/pickup | Handoff to customer |
-| Manager dashboard | http://localhost:8000/manager | Store manager |
+| Register | `register-1` | `Register2026!` |
+| KDS - Espresso Bar | `kds-1` | `Kds2026!` |
+| KDS - Warming Station | `kds-1` | `Kds2026!` |
+| Pickup Board | `pickup-1` | `Pickup2026!` |
+| Manager Dashboard | `manager-1` | `Manager2026!` |
+| Label Station | `label-1` | `LabelStation2026!` |
 
-Each page shows a small sync status banner right under the nav bar -
-amber ("App Services isn't configured"), blue ("Connecting..."), green
-("✓ Synced live"), or red (an actual error message, not swallowed).
+Full details and known gotchas: **[webapp/README.md](webapp/README.md)**.
+
+**First time on this machine**: Edge Server's proxy uses a self-signed
+certificate (needed to unlock HTTP/2 - see
+`edge-server/README.md`'s "CORS: Edge Server has none" section for why),
+and the browser won't trust it automatically - a background `fetch()`
+call can't trigger the usual "proceed anyway?" prompt the way a page
+navigation can, so it just fails silently instead. Two ways to fix it,
+pick one:
+1. Chrome: visit `chrome://flags/#allow-insecure-localhost`, set it to
+   **Enabled**, click **Relaunch**. Trusts self-signed localhost certs
+   permanently.
+2. Any browser: open `https://localhost:8443` directly in a new tab and
+   click through the warning (Chrome: **Advanced** → **Proceed to
+   localhost (unsafe)**; Safari: **Show Details** → **visit this
+   website**) - you should see `{"status":401,"error":"Unauthorized"}`,
+   confirming the exception is in place. Re-prompts each browser session,
+   unlike option 1.
 
 ## Guided demo script
 
-1. Open **Register**, **Espresso KDS**, **Warming KDS**, and **Pickup
-   Board** in separate tabs/windows so you can show them side by side -
-   each is syncing independently.
-2. On the Register, add a drink (try customizing milk + an extra shot)
-   and a food item to the cart, then **Submit Order**. This writes to the
-   Register's *local* Couchbase Lite database first, then replicates to
-   App Services in the background.
-3. Watch the drink line item appear **live, with no page refresh** on the
-   Espresso KDS, and the food line item on the Warming KDS - each tab's
-   Replicator only pulls its own station's channel
-   (`store-{id}-espresso` / `store-{id}-warming`), so neither ever even
-   receives the other's documents, even though both came from one order.
-4. Click **Start** then **Mark Ready** on each screen. Once *every* item
-   on the order is ready, the order itself flips to `READY` and appears
-   live on the **Pickup Board**.
-5. Click **Mark Picked Up**. Check the **Manager Dashboard** - the order
-   now counts toward today's revenue and completed-order total.
-6. To keep the KDS screens busy without manually placing every order, run
-   in another terminal:
-   ```bash
-   python scripts/simulate_traffic.py --interval 4
-   ```
-   Add `--auto-advance` for a fully hands-off background demo - each order
-   then plays out its own KDS lifecycle (`QUEUED` -> `IN_PREPARATION`
-   ("Start") -> `READY`) and, once every item is ready, sits on the
-   pickup board before being auto-marked picked up, so all four screens
-   (Register, both KDS stations, Pickup Board) stay live without any
-   clicking:
+Verified live end-to-end - see
+[docs/stories/edge-demo-release/08-end-to-end-demo-script-and-offline-resilience.md](docs/stories/edge-demo-release/08-end-to-end-demo-script-and-offline-resilience.md)
+for the full writeup including timing notes.
+
+1. Open `webapp/` in several tabs, one per role (Register, both KDS
+   views, Pickup, Manager, Label Station) - each onboarded per
+   [Running the app](#running-the-app).
+2. On Register, add a drink (try customizing milk + an extra shot) and a
+   food item to the cart, then **Submit Order**.
+3. Watch it appear **live, no page refresh**, on the matching KDS
+   view(s) and the Label Station view within a couple of seconds -
+   Edge Server's SSE changes-feed drives this, not a browser-local
+   database.
+4. Click **Start** then **Mark Ready** on KDS; tap **Acknowledge
+   Printed** on Label Station. Once every item on the order is ready,
+   the order flips to `READY` and appears on **Pickup**.
+5. Click **Mark Picked Up**. Check **Manager** - the order now counts
+   toward today's revenue and completed-order total.
+6. **The offline-resilience moment** - the actual point of Edge Server:
+   stop just Edge Server's upstream replication (`GET /_replicate` for
+   the task id, then `DELETE /_replicate/{id}` - needs an admin-role
+   Edge Server credential, see the story doc's note on minting a
+   throwaway one) and confirm the *whole store* keeps working - Register
+   can still place a new order, KDS/Label/Pickup can still act on it, all
+   through Edge Server's local database with zero cloud connectivity.
+   Resume replication (`POST /_replicate` with the same body) and watch
+   every write made during the outage flush upstream automatically.
+7. To keep screens busy without manually placing every order:
    ```bash
    python scripts/simulate_traffic.py --auto-advance
    ```
-   Tune how long each stage takes with `--start-delay` (QUEUED -> Start,
-   default 3s), `--prep-delay` (Start -> Ready, default 7s), and
-   `--pickup-delay` (Ready -> picked up, default 12s) - handy for
-   speeding up a live demo:
-   ```bash
-   python scripts/simulate_traffic.py --auto-advance --start-delay 2 --prep-delay 5 --pickup-delay 8
-   ```
-   All of this writes straight to Capella Server via the admin path, same
-   as `generate_orders.py` - and you'll see it show up live in the browser
-   tabs exactly like a real register would, since App Services doesn't
-   care whether a write came from Couchbase Lite or the Server SDK.
-
-Every one of those clicks is a document write you can also watch happen
-live in Capella's own UI (the document browser on `operations.orders`, or
-App Services' own activity view) while the demo runs.
+   Tune stage timing with `--start-delay` / `--prep-delay` /
+   `--pickup-delay`. This writes via the Server SDK admin path directly to
+   Capella, same as `generate_orders.py` - Edge Server pulls it down like
+   any other upstream write, and you'll see it show up live in whichever
+   `webapp/` tabs are open.
 
 ## Project layout
 
 ```
-brew/
-├── app/
-│   ├── main.py               FastAPI: page routes + static files only, no data API
-│   ├── config.py              Settings (.env) - CB_* for admin scripts, APP_SERVICES_* for the app
-│   ├── db.py                  Couchbase Server SDK connection (admin scripts only)
-│   ├── models.py               Pydantic schemas (admin scripts only)
-│   ├── services/order_service.py   Order lifecycle logic - admin scripts only
-│   ├── repositories/           KV + N1QL access - admin scripts only
-│   ├── templates/               Register / KDS / pickup / manager page shells
-│   └── static/
-│       ├── css/style.css
-│       └── js/
-│           ├── api.js           money()/timeAgo() formatting helpers
-│           ├── pos.js, kds.js, pickup.js, manager.js    Per-page UI logic
-│           └── cbl/             Couchbase Lite for JavaScript layer (the actual app)
-│               ├── client.js       Opens the local DB, declares the 8 collections
-│               ├── replication.js  Starts a page-scoped Replicator + sync status banner
-│               ├── query.js        Local SQL++ query helpers (live + one-shot)
-│               ├── writes.js       Save/mutate helpers (LastWriteWins conflict policy)
-│               ├── ids.js          Client-generated, collision-resistant document ids
-│               └── orderLogic.js   Pure order-lifecycle logic (pricing, transitions, events)
-├── data/samples/               One JSON file per collection, ready to seed
-├── scripts/                    setup_capella / seed_data / generate_orders / simulate_traffic
-│                                (Couchbase Server SDK admin tooling - not the live app)
-│                                + assign_app_service_channels.py (App Services Admin API)
+brewpos/
+├── webapp/                     The live app - React (Vite), Edge Server REST/SSE
+│   ├── src/edge/                 client.js, query.js (+ useLiveQuery), writes.js,
+│   │                              ids.js, orderLogic.js - no Couchbase Lite at all
+│   ├── src/onboarding/           first-launch device/role setup screen
+│   ├── src/views/                Register, Kds, Pickup, Manager, Label
+│   └── README.md                 full run instructions + demo credentials
+├── edge-server/                 Edge Server (Docker) + its CORS/HTTPS Caddy proxy
+│   ├── docker-compose.yml, Caddyfile
+│   └── etc/{config.json,users.json}   local schema + per-role local RBAC
+├── app/                         Server SDK backing for scripts/ (config, connection,
+│                                 repositories, order lifecycle logic)
+├── data/samples/                One JSON file per collection, ready to seed
+├── scripts/                     setup_capella / seed_data / generate_orders /
+│                                 simulate_traffic (Server SDK admin tooling)
+│                                 + assign_app_service_channels.py,
+│                                   create_edge_server_upstream_user.py (App Services Admin API)
 ├── sync-gateway/                sync-functions.js + App Services setup guide
-└── docs/data-model.md           Full schema, ER diagram, sample docs, indexes
+├── docs/data-model.md           Full schema, ER diagram, sample docs, indexes
+├── docs/edge-server-design.md   Edge Server product research + reference architecture
+└── docs/stories/edge-demo-release/   The epic's story-by-story build log
 ```
 
 ## Extending the demo
 
 - **Add a station** (e.g. a blender/cold-bar station separate from
   espresso): `station` is a free-form string on `menu_items` and order
-  line items - add the value, a matching KDS route in `app/main.py`
-  (`/kds/cold-bar`) + `app/templates/kds.html` reuse, and a channel in
-  `sync-functions.js` + the credential's channel grants. No schema
-  migration needed.
-- **Add loyalty point accrual**: `app/static/js/cbl/orderLogic.js`'s
+  line items - add the value, a matching KDS role in
+  `webapp/src/edge/config.js`'s `ROLES` + a route case in `App.jsx`, and a
+  channel in `sync-functions.js` + a local `access` grant in
+  `edge-server/etc/users.json`. No schema migration needed.
+- **Add loyalty point accrual**: `webapp/src/edge/orderLogic.js`'s
   `completeOrder()` is the natural hook - add stars to
-  `customers.loyalty.starsBalance` there (and save the customer doc).
+  `customers.loyalty.starsBalance` there (and save the customer doc via
+  `webapp/src/edge/writes.js`).
 - **Add a second store's full menu variation**: `menu_items` doesn't
   currently vary by store; if you want that, add a `storeId` (or
-  `availableAtStores`) field and filter accordingly in `pos.js`'s menu
-  query.
-- **Harden App Services access**: swap the single shared demo credential
-  for per-role credentials (register / espresso-kds / warming-kds /
-  pickup / manager), each with only the channel grants it needs - see the
-  "Hardening later" note in `sync-gateway/app-services-setup.md`.
+  `availableAtStores`) field and filter accordingly in `Register.jsx`'s
+  menu query. Note this Edge Server instance's upstream credential is
+  scoped to store `10492` only - a second store would need its own Edge
+  Server instance/credential to actually sync.
+- **Real thermal-printer integration**: Label Station's "Simulate Print"
+  (`webapp/src/views/Label.jsx`) is render/log-only by design - a distinct,
+  hardware-dependent effort, out of scope for this repo.
 
 ## Troubleshooting
 
@@ -315,64 +342,39 @@ brew/
 - **N1QL queries return nothing right after `setup_capella.py`**: index
   builds are asynchronous; give it 10-20 seconds on a fresh cluster
   before running `seed_data.py`.
-- **A page's sync banner stays amber**: `.env` doesn't have
-  `APP_SERVICES_BASE_URL`/`_USERNAME`/`_PASSWORD` set, or the app wasn't
-  restarted after editing `.env`. The page still works locally in the
-  meantime; it just won't see writes from other tabs.
-- **A page's sync banner goes red**: the error message is the actual
-  `Replicator` error, not a generic failure - check it and the browser
-  console first (each of a page's Replicators logs separately, tagged
-  `scope=catalog`/`people`/`operations`/`inventory`, so the console tells
-  you which of the 4 App Endpoints is the problem). The most common
-  causes are CORS not enabled on that particular endpoint (each of the 4
-  needs it set individually; see the setup doc §2), an endpoint name that
-  isn't exactly `catalog`/`people`/`operations`/`inventory`, or that
-  endpoint's App User missing a channel grant.
-  - `TypeError: Failed to fetch` / "Server connection failed... CORS
-    settings" specifically on a `POST .../_session` call is CORS, not a
-    real connectivity problem - almost always **Login Origin** left blank
-    on that endpoint (required, but easy to miss - Save won't enable
-    without it) or **Custom HTTP Headers** not actually containing
-    `Authorization, Content-Type` as one comma-separated value. See the
-    setup doc §2 step 9 for the exact field behavior - it's not a
-    tag/chip field the way the App User channel field is, and that
-    difference tripped this up on first contact.
-- **Banner goes green but the menu grid stays empty**: a green banner
-  only means the Replicator connected and finished, not that it synced
-  anything - this is almost always a server-side setup step, not a bug.
-  Check DevTools → Application → IndexedDB → `brew-pos` →
-  `catalog.menu_items` first: if it's genuinely empty, the two most
-  likely causes (in order) are **Import Filter** not enabled on that
-  collection, or still left on Capella's default `doc.type == "mobile"`
-  filter (which excludes every document this app writes), and the
-  **sync function** for that collection never actually being saved (a
-  document landing in a channel with the same name as its collection is
-  the tell - that's Sync Gateway's no-custom-function default). See the
-  setup doc §2 steps 7-8, and re-run `python scripts/seed_data.py` after
-  fixing either one, since import only applies to future mutations.
-- **KDS shows nothing even though an order was placed**: confirm the
-  App User on the **`operations`** App Endpoint specifically has that
-  store's `-espresso`/`-warming` channel granted (see
-  `sync-gateway/app-services-setup.md` §3) - a channel grant gap on that
-  one endpoint is the most likely first-contact issue with a
-  freshly-configured App Services app. `python scripts/assign_app_service_channels.py`
-  sets all 4 endpoints' channels in one go instead of clicking through
-  the UI 4 times, if you haven't run it yet.
-- **`assign_app_service_channels.py` can't connect**: your current IP
-  probably isn't in this App Service's Settings > Allowed IP list yet -
-  that's required for the Admin API it calls, separate from the Allowed
-  IP list on the Capella *cluster* itself and from the CORS origin(s) you
-  set per endpoint. (A 401 `"Login required"` instead means it's reaching
-  the API fine but the Basic Auth credential is wrong - it uses
-  `APP_SERVICES_ADMIN_USERNAME`/`PASSWORD` from `.env`, falling back to
-  `APP_SERVICES_USERNAME`/`PASSWORD` if those are blank; double check
-  whichever pair is actually in effect is set correctly.)
-- **Local `scope.collection` naming**: Couchbase Lite for JavaScript is a
-  very new SDK (GA'd Nov 2025); `app/static/js/cbl/client.js` declares
-  local collections as dotted `"scope.collection"` strings per its
-  official docs, and local queries reference them the same way,
-  backtick-quoted (e.g. `` `operations.orders` ``). If a query or
-  replication call errors specifically on collection naming once you
-  connect to a real App Services endpoint, that's the first thing to
-  double-check against whatever the SDK's behavior turns out to be at
-  your installed version.
+- **`webapp/` requests fail / hang / never update live**: almost always
+  one of two things - (1) the browser hasn't trusted Edge Server's
+  self-signed cert yet, see [Running the app](#running-the-app); or (2)
+  a tab's stored config still points at a stale host/port (use "Reset
+  device" in the topbar and re-onboard). Make sure you're on
+  `https://localhost:8443`, not plain HTTP - HTTP/1.1 caps a browser at 6
+  connections per origin, which several roles' live views (each holding an
+  SSE connection open) can exhaust for real - see
+  `edge-server/README.md`'s CORS section.
+- **`docker compose exec edge-server ...` / Edge Server won't start after
+  editing `config.json`/`users.json`**: restart the container - hot-reload
+  was never confirmed to exist, restart is what's verified working
+  (`docker compose restart edge-server`, from `edge-server/`).
+- **A local Edge Server write 403s**: check
+  `edge-server/etc/users.json` actually grants that role `write` (not just
+  `read`) on that collection - access is collection-level, not
+  channel-level, and it's easy to assume a grant is there without
+  checking. See
+  `docs/stories/edge-demo-release/04-define-local-device-rbac.md`.
+- **Edge Server itself never receives new documents from Capella**: check
+  `docker compose logs edge-server` for `401`/`403` on the `replications`
+  entry - usually `store-10492-edge`'s channel grant on the `pos` App
+  Endpoint is missing something (`python scripts/create_edge_server_upstream_user.py`
+  sets it in one go) or the endpoint's Import Filter isn't enabled on the
+  collection that document belongs to (see the setup doc §2 step 8).
+- **`create_edge_server_upstream_user.py` / `assign_app_service_channels.py`
+  can't connect**: your current IP probably isn't in the App Service's
+  Settings > Allowed IP list yet - required for the Admin API these
+  scripts call, separate from the Allowed IP list on the Capella *cluster*
+  itself. (A 401 `"Login required"` instead means it's reaching the API
+  fine but the Basic Auth credential is wrong.)
+- **A query returns nested/wrapped rows** (e.g. `{"m": {...}}` instead of
+  a flat object): `SELECT alias.* FROM _ AS alias` nests the whole row
+  under `alias` in Edge Server's SQL++ engine, confirmed empirically -
+  list fields explicitly instead. Every query in `webapp/src/views/*.jsx`
+  already does this; if you add a new one, follow the same pattern.

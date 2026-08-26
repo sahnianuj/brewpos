@@ -1,4 +1,4 @@
-"""Reads against the `catalog` scope (stores, menu_items, modifiers)."""
+"""Reads against the `pos` scope (stores, menu_items, modifiers)."""
 from __future__ import annotations
 
 from couchbase.exceptions import DocumentNotFoundException
@@ -11,7 +11,7 @@ BUCKET = get_settings().cb_bucket
 
 def get_store(store_id: str) -> dict | None:
     try:
-        result = db.collection("catalog", "stores").get(f"store::{store_id}")
+        result = db.collection("pos", "stores").get(f"store::{store_id}")
         return result.content_as[dict]
     except DocumentNotFoundException:
         return None
@@ -22,7 +22,7 @@ def list_stores() -> list[dict]:
     # (`_sync:local:checkpoint/...`, `_sync:syncInfo`), which otherwise
     # come back from an unfiltered SELECT * over the collection.
     rows = db.query(
-        f"SELECT s.* FROM `{BUCKET}`.`catalog`.`stores` AS s "
+        f"SELECT s.* FROM `{BUCKET}`.`pos`.`stores` AS s "
         'WHERE s.type = "store" ORDER BY s.name'
     )
     return list(rows)
@@ -30,7 +30,7 @@ def list_stores() -> list[dict]:
 
 def list_menu_items(category: str | None = None) -> list[dict]:
     statement = (
-        f"SELECT m.* FROM `{BUCKET}`.`catalog`.`menu_items` AS m "
+        f"SELECT m.* FROM `{BUCKET}`.`pos`.`menu_items` AS m "
         'WHERE m.type = "menu_item" AND m.isActive = true'
     )
     params = {}
@@ -43,7 +43,7 @@ def list_menu_items(category: str | None = None) -> list[dict]:
 
 def get_menu_item(item_id: str) -> dict | None:
     try:
-        result = db.collection("catalog", "menu_items").get(f"menu_item::{item_id}")
+        result = db.collection("pos", "menu_items").get(f"menu_item::{item_id}")
         return result.content_as[dict]
     except DocumentNotFoundException:
         return None
@@ -54,7 +54,7 @@ def list_modifiers() -> list[dict]:
     # (`_sync:local:checkpoint/...`, `_sync:syncInfo`), which otherwise
     # come back from an unfiltered SELECT * over the collection.
     rows = db.query(
-        f"SELECT mo.* FROM `{BUCKET}`.`catalog`.`modifiers` AS mo "
+        f"SELECT mo.* FROM `{BUCKET}`.`pos`.`modifiers` AS mo "
         'WHERE mo.type = "modifier" ORDER BY mo.modifierType, mo.label'
     )
     return list(rows)

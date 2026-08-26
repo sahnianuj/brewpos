@@ -1,0 +1,43 @@
+{
+  "interface": "0.0.0.0:59840",
+  "users": "/opt/couchbase-edge-server/etc/users.json",
+  "enable_user_access_control": true,
+  "databases": {
+    "store": {
+      "path": "/opt/couchbase-edge-server/var/databases/store.cblite2",
+      "create": true,
+      "enable_adhoc_queries": true,
+      "enable_client_writes": true,
+      "enable_client_sync": "push",
+      "collections": {
+        "pos.stores": {},
+        "pos.menu_items": {},
+        "pos.modifiers": {},
+        "pos.employees": {},
+        "pos.customers": {},
+        "pos.orders": {},
+        "pos.order_status_events": {},
+        "pos.stock_levels": {}
+      }
+    }
+  },
+  "replications": [
+    {
+      "source": "store",
+      "target": "wss://<app-id>.apps.cloud.couchbase.com:4984/pos",
+      "bidirectional": true,
+      "continuous": true,
+      "collections": {
+        "pos.stores": { "channels": ["store-10492"] },
+        "pos.menu_items": { "channels": ["public-menu"] },
+        "pos.modifiers": { "channels": ["public-menu"] },
+        "pos.employees": { "channels": ["store-10492-staff", "store-10492-espresso", "store-10492-warming"] },
+        "pos.customers": { "channels": ["user-cust_99214"] },
+        "pos.orders": { "channels": ["store-10492", "store-10492-espresso", "store-10492-warming"] },
+        "pos.order_status_events": { "channels": ["store-10492"] },
+        "pos.stock_levels": { "channels": ["store-10492"] }
+      },
+      "auth": { "user": "store-10492-edge", "password": "<EDGE_SERVER_UPSTREAM_PASSWORD from .env>" }
+    }
+  ]
+}

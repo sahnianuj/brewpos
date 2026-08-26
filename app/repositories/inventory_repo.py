@@ -1,4 +1,4 @@
-"""Reads/writes against the `inventory` scope (stock_levels).
+"""Reads/writes against the `pos` scope (stock_levels).
 
 Order creation decrements matching stock docs using a sub-document
 counter mutation - an atomic `quantityOnHand -= n` that doesn't require
@@ -12,7 +12,7 @@ from couchbase.subdocument import counter as sd_counter
 
 from app import db
 
-STOCK = ("inventory", "stock_levels")
+STOCK = ("pos", "stock_levels")
 
 
 def get_stock(store_id: str, ingredient_id: str) -> dict | None:

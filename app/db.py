@@ -6,13 +6,18 @@ startup) and exposes small helpers so repositories don't need to know
 about connection setup - just `collection("catalog", "menu_items")` or
 `query(...)`.
 
-Bucket / scope / collection layout (see docs/data-model.md for details):
+Bucket / scope / collection layout (see docs/data-model.md for details).
+
+Single scope `pos` holds all 8 collections - collapsed from an earlier
+4-scope layout (catalog/people/operations/inventory) specifically so Edge
+Server only needs 1 App Endpoint / 1 `replications` entry instead of 4 (see
+the edge-demo-release React rewrite) - App Services ties one App Endpoint
+to exactly one scope, so fewer scopes means fewer endpoints, fewer
+credentials, and a much smaller edge-server/etc/config.json:
 
     brew
-    ├── catalog      stores, menu_items, modifiers
-    ├── people       employees, customers
-    ├── operations   orders, order_status_events
-    └── inventory    stock_levels
+    └── pos   stores, menu_items, modifiers, employees, customers,
+              orders, order_status_events, stock_levels
 """
 from __future__ import annotations
 
@@ -30,12 +35,20 @@ from app.config import get_settings
 
 logger = logging.getLogger("brew.db")
 
-# scope -> collection names, the single source of truth for the data model
+# scope -> collection names, the single source of truth for the data model.
+# One scope ("pos") holding all 8 collections - see the module docstring for
+# why this was collapsed from 4 scopes.
 SCOPES: dict[str, list[str]] = {
-    "catalog": ["stores", "menu_items", "modifiers"],
-    "people": ["employees", "customers"],
-    "operations": ["orders", "order_status_events"],
-    "inventory": ["stock_levels"],
+    "pos": [
+        "stores",
+        "menu_items",
+        "modifiers",
+        "employees",
+        "customers",
+        "orders",
+        "order_status_events",
+        "stock_levels",
+    ],
 }
 
 _cluster: Cluster | None = None

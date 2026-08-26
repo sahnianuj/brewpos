@@ -25,10 +25,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from couchbase.exceptions import (
     CollectionAlreadyExistsException,
     ScopeAlreadyExistsException,
+    ScopeNotFoundException,
 )
 
 from app import db
 from app.config import get_settings
+
+# Legacy 4-scope layout (catalog/people/operations/inventory), collapsed
+# into the single `pos` scope in db.SCOPES - see app/db.py's module
+# docstring for why. Dropped here so a re-run of this script actually
+# finishes the migration instead of leaving orphaned empty scopes behind.
+LEGACY_SCOPES = ["catalog", "people", "operations", "inventory"]
 
 # Targeted secondary indexes that back every query pattern the app actually
 # runs (KDS queues, pickup board, order lookup by orderId, customer order
@@ -36,45 +43,63 @@ from app.config import get_settings
 # pages do). No primary indexes: each collection's queries are covered by
 # a purpose-built GSI instead, which is how you'd index this outside a demo
 # too.
+# All 8 collections now live in a single scope ("pos") - collapsed from 4
+# scopes so Edge Server only needs 1 App Endpoint/1 `replications` entry
+# instead of 4. See app/db.py's module docstring.
 SECONDARY_INDEXES = [
-    # catalog.stores - list_stores() filters type = "store" (this excludes
+    # pos.stores - list_stores() filters type = "store" (this excludes
     # App Services' own sync-metadata docs living in the same collection,
     # e.g. `_sync:local:checkpoint/...`) and orders by name.
-    ("idx_stores_type_name", "catalog", "stores", "type, name"),
-    # catalog.menu_items - list_menu_items() filters type + isActive (+
+    ("idx_stores_type_name", "pos", "stores", "type, name"),
+    # pos.menu_items - list_menu_items() filters type + isActive (+
     # optional category) and orders by category, name.
     (
         "idx_menu_items_active",
-        "catalog",
+        "pos",
         "menu_items",
         "type, isActive, category, name",
     ),
-    # catalog.modifiers - list_modifiers() filters type = "modifier" and
+    # pos.modifiers - list_modifiers() filters type = "modifier" and
     # orders by modifierType, label.
     (
         "idx_modifiers_type_label",
-        "catalog",
+        "pos",
         "modifiers",
         "type, modifierType, label",
     ),
-    # people.employees - list_employees() filters type + storeId.
-    ("idx_employees_store", "people", "employees", "type, storeId"),
-    # people.customers - list_customers() filters type = "customer" and
+    # pos.employees - list_employees() filters type + storeId.
+    ("idx_employees_store", "pos", "employees", "type, storeId"),
+    # pos.customers - list_customers() filters type = "customer" and
     # orders by displayName.
-    ("idx_customers_name", "people", "customers", "type, displayName"),
+    ("idx_customers_name", "pos", "customers", "type, displayName"),
     (
         "idx_orders_store_status",
-        "operations",
+        "pos",
         "orders",
         "storeId, orderStatus, createdAt",
     ),
-    ("idx_orders_orderId", "operations", "orders", "orderId"),
-    ("idx_orders_customer", "operations", "orders", "customerId"),
-    ("idx_events_orderId", "operations", "order_status_events", "orderId, timestamp"),
-    # inventory.stock_levels - reads/writes here are all KV by key (see
+    ("idx_orders_orderId", "pos", "orders", "orderId"),
+    ("idx_orders_customer", "pos", "orders", "customerId"),
+    ("idx_events_orderId", "pos", "order_status_events", "orderId, timestamp"),
+    # pos.stock_levels - reads/writes here are all KV by key (see
     # inventory_repo.py); this index exists for ad hoc/ops querying only.
-    ("idx_stock_store", "inventory", "stock_levels", "storeId"),
+    ("idx_stock_store", "pos", "stock_levels", "storeId"),
 ]
+
+
+def drop_legacy_scopes(bucket_name: str) -> None:
+    """One-time migration step: removes the old 4-scope layout entirely
+    (scope drop takes every collection/document in it with it) so the
+    bucket ends up with just the single `pos` scope. Safe to re-run -
+    tolerates scopes that are already gone."""
+    bucket = db.cluster().bucket(bucket_name)
+    coll_manager = bucket.collections()
+    for scope_name in LEGACY_SCOPES:
+        try:
+            coll_manager.drop_scope(scope_name)
+            print(f"  dropped legacy scope `{scope_name}`")
+        except ScopeNotFoundException:
+            print(f"  legacy scope `{scope_name}` already gone")
 
 
 def ensure_scopes_and_collections(bucket_name: str) -> None:
@@ -148,6 +173,9 @@ def main() -> None:
             "Create Bucket), then re-run this script.\n"
         )
         raise SystemExit(1)
+
+    print("\nDropping legacy 4-scope layout (catalog/people/operations/inventory)...")
+    drop_legacy_scopes(settings.cb_bucket)
 
     print("\nCreating scopes/collections...")
     ensure_scopes_and_collections(settings.cb_bucket)
