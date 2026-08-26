@@ -249,13 +249,16 @@ for the full writeup including timing notes.
    [Running the app](#running-the-app).
 2. On Register, add a drink (try customizing milk + an extra shot) and a
    food item to the cart, then **Submit Order**.
-3. Watch it appear **live, no page refresh**, on the matching KDS
-   view(s) and the Label Station view within a couple of seconds -
-   Edge Server's SSE changes-feed drives this, not a browser-local
-   database.
-4. Click **Start** then **Mark Ready** on KDS; tap **Acknowledge
-   Printed** on Label Station. Once every item on the order is ready,
-   the order flips to `READY` and appears on **Pickup**.
+3. Watch it appear **live, no page refresh**, on the **Label Station**
+   view within a couple of seconds - Edge Server's SSE changes-feed drives
+   this, not a browser-local database. **It won't show up on KDS yet** -
+   that's deliberate: KDS waits for its item's label to be acknowledged
+   printed before it appears, so the ticket never jumps ahead of the label
+   going on the cup.
+4. Tap **Acknowledge Printed** on that item in Label Station - watch it
+   appear live on the matching KDS view right after. Click **Start** then
+   **Mark Ready** there. Once every item on the order is ready, the order
+   flips to `READY` and appears on **Pickup**.
 5. Click **Mark Picked Up**. Check **Manager** - the order now counts
    toward today's revenue and completed-order total.
 6. **The offline-resilience moment** - the actual point of Edge Server:

@@ -11,12 +11,24 @@
       "enable_client_sync": "push",
       "collections": {
         "pos.stores": {},
-        "pos.menu_items": {},
-        "pos.modifiers": {},
-        "pos.employees": {},
-        "pos.customers": {},
-        "pos.orders": {},
-        "pos.order_status_events": {},
+        "pos.menu_items": {
+          "indexes": { "idx_menu_items_active": "isActive, category, name" }
+        },
+        "pos.modifiers": {
+          "indexes": { "idx_modifiers_type_label": "modifierType, label" }
+        },
+        "pos.employees": {
+          "indexes": { "idx_employees_store": "storeId, displayName" }
+        },
+        "pos.customers": {
+          "indexes": { "idx_customers_name": "displayName" }
+        },
+        "pos.orders": {
+          "indexes": { "idx_orders_store_status": "storeId, orderStatus, createdAt" }
+        },
+        "pos.order_status_events": {
+          "indexes": { "idx_events_store_scope_role": "storeId, scope, actorRole" }
+        },
         "pos.stock_levels": {}
       }
     }

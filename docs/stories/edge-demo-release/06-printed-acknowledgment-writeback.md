@@ -11,20 +11,33 @@ the end-to-end verification.
 > grant it depends on, and the negative test below are all the same.
 > Keyspace is now `store.pos.order_status_events` (single scope - see
 > story 2's revision note), not `store.operations.order_status_events`.
+>
+> **Second revision, same day - this event is no longer pure audit
+> trail.** Originally: "not that the item is done, just that it was seen"
+> - a record with zero downstream effect on any other view's query. Now:
+> `Kds.jsx` (story 5) filters its queue on the *existence* of this exact
+> event (matched by `orderId`+`lineItemId`) before a fresh `QUEUED` item is
+> allowed to appear at all - a deliberate workflow change (label before
+> prep, not KDS and Label as two blind independent consumers). This event
+> is now load-bearing for what KDS shows, not just a receipt - worth
+> knowing before changing its shape or the fields the KDS-side join keys
+> on (`orderId`, `lineItemId`, `scope`, `actorRole`).
 
 ## Why
 
 Closes the loop - proves a write from the React Label Station view reaches
 Capella exactly like any other role's write (Register creating an order,
 KDS advancing a line item, Pickup completing an order) - all now going
-through the same Edge Server REST write path, not a special case.
+through the same Edge Server REST write path, not a special case. Also
+now the actual gate between "order placed" and "visible on KDS" - see the
+revision note above.
 
 ## Story
 
 As a barista, after I print and stick a label on the cup/bag I want to
-acknowledge it, so it drops off my queue and the rest of the system has a
-durable record that the ticket was received and printed - not that the
-item is done, just that it was seen.
+acknowledge it, so it drops off my own queue **and** hands the ticket off
+to that station's KDS - the label is meant to go on the cup before prep
+starts, so KDS shouldn't show the item until the label's been dealt with.
 
 ## Scope / Acceptance criteria
 
@@ -60,7 +73,13 @@ item is done, just that it was seen.
       records that a label was printed, not a lifecycle transition; **not**
       a change to `orders.items[].status` at all (that lifecycle is owned
       by the KDS write path - see story 5's `/kds/*` scope - and stays
-      untouched here), so KDS/Pickup/Manager queries are unaffected.
+      untouched here). **Revised 2026-08-26**: the line about "KDS/Pickup/
+      Manager queries are unaffected" no longer holds for KDS specifically
+      - `orders.items[].status` itself is untouched by this write, but
+      KDS's own query now checks for this event's *existence* before
+      showing a fresh `QUEUED` item at all (story 5's revision). Pickup and
+      Manager are genuinely unaffected either way - neither one queries
+      `order_status_events`.
 - [x] The written event propagates Edge Server → Capella and is visible in
       Capella's own document browser within a few seconds - no restart, no
       manual trigger. Edge Server's `replications` entry is already

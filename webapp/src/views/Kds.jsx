@@ -15,7 +15,18 @@
 // `i.station = $station` filter is what actually narrows it, and is
 // load-bearing for access control, not just query shape (story 4's
 // finding).
-import { useState } from "react";
+//
+// Revision (2026-08-26): a line item no longer appears on KDS the instant
+// an order is placed - it now waits for its own Label Station
+// "Acknowledge Printed" event first (deliberate workflow change: the label
+// goes on the cup before prep starts, so the KDS ticket shouldn't jump the
+// queue ahead of it). Same "join two live queries client-side" pattern
+// Label.jsx already used for the inverse case (excluding already-printed
+// items from ITS OWN queue) - here it's the mirror: only INCLUDE items
+// that have a matching printed event. Espresso and Warming stay two fully
+// independent queries/queues, exactly as before - this only adds a second
+// filter to each, it doesn't merge them.
+import { useMemo, useState } from "react";
 import { useLiveQuery } from "../edge/query.js";
 import { getDoc, saveDoc, createDoc } from "../edge/writes.js";
 import { advanceLineItem } from "../edge/orderLogic.js";
@@ -34,9 +45,37 @@ const QUEUE_SQL = `
   ORDER BY o.createdAt
 `;
 
+const PRINTED_EVENTS_SQL = `
+  SELECT e.orderId, e.lineItemId
+  FROM _ AS e
+  WHERE e.storeId = $storeId
+    AND e.scope = "LINE_ITEM"
+    AND e.actorRole = "LABEL_STATION"
+`;
+
 export default function Kds({ station, stationLabel }) {
-  const { data: queue, error } = useLiveQuery("orders", QUEUE_SQL, { storeId: STORE_ID, station });
+  const { data: rawQueue, error } = useLiveQuery("orders", QUEUE_SQL, { storeId: STORE_ID, station });
+  const { data: printedEvents, error: printedError } = useLiveQuery(
+    "order_status_events",
+    PRINTED_EVENTS_SQL,
+    { storeId: STORE_ID }
+  );
   const [busyKey, setBusyKey] = useState(null);
+
+  const printedSet = useMemo(() => {
+    const s = new Set();
+    for (const e of printedEvents || []) s.add(`${e.orderId}::${e.lineItemId}`);
+    return s;
+  }, [printedEvents]);
+
+  // Once an item's status moves past QUEUED (Start was already clicked),
+  // it stays on this KDS regardless of the print-gate - the gate only
+  // controls when a fresh QUEUED item first appears, not items already in
+  // prep. Without this, a mid-prep item would vanish if `printedEvents`
+  // hadn't loaded yet on a fresh page load.
+  const queue = (rawQueue || []).filter(
+    (i) => i.status !== "QUEUED" || printedSet.has(`${i.orderId}::${i.lineItemId}`)
+  );
 
   async function advance(orderKey, lineItemId, newStatus) {
     setBusyKey(`${orderKey}:${lineItemId}`);
@@ -55,11 +94,20 @@ export default function Kds({ station, stationLabel }) {
     }
   }
 
+  const combinedError = error || printedError;
+  if (combinedError) {
+    return (
+      <div>
+        <h1>{stationLabel} KDS</h1>
+        <div className="sync-banner error">{combinedError.message}</div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <h1>{stationLabel} KDS</h1>
-      {error && <div className="sync-banner error">{error.message}</div>}
-      {queue === null ? (
+      {rawQueue === null ? (
         <p className="muted">Loading queue...</p>
       ) : queue.length === 0 ? (
         <p className="empty-state">No pending items for this station. 🎉</p>

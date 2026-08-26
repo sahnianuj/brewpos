@@ -41,10 +41,18 @@ export default function Pickup() {
     }
   }
 
+  if (error) {
+    return (
+      <div>
+        <h1>Pickup Board</h1>
+        <div className="sync-banner error">{error.message}</div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <h1>Pickup Board</h1>
-      {error && <div className="sync-banner error">{error.message}</div>}
       {orders === null ? (
         <p className="muted">Loading...</p>
       ) : orders.length === 0 ? (

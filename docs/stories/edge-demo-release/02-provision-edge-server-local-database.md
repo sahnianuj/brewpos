@@ -110,10 +110,15 @@ separate REST call needed for that part, confirmed.
            --json '{"query": "SELECT META().id FROM _ LIMIT 5"}'
          # => []
          ```
-      **Conclusion, per this story's own pre-agreed fallback**: ships
-      without `idx_orders_store_status` - an explicit, accepted
+      **Conclusion, per this story's own pre-agreed fallback (at the time)**:
+      ships without `idx_orders_store_status` - an explicit, accepted
       demo-scale tradeoff (same posture `scripts/setup_capella.py` already
-      takes for its own primary indexes), not a silently-skipped gap.
+      takes for its own primary indexes), not a silently-skipped gap. This
+      is about the **REST DDL path specifically** and stays accurate as a
+      historical finding - `CREATE INDEX` over `_query` genuinely doesn't
+      work. It's no longer the end of the story, though: indexes turned
+      out to be reachable a different way (static config, not REST) - see
+      this story's "Open questions / risks" section, resolved 2026-08-26.
 - [x] Provisioning is config-declared (the `collections`/
       `enable_adhoc_queries` additions to `config.json`) and documented as
       exact, re-runnable commands in `edge-server/README.md` - no
@@ -145,10 +150,23 @@ separate REST call needed for that part, confirmed.
 
 ## Open questions / risks
 
-- If a real performance need for the index shows up later (once story 5's
-  label query is live against non-trivial data volume), the next thing to
-  check is whether Couchbase Lite's native SDK-level index-creation API is
-  reachable some other way than SQL++ DDL over REST - not investigated
-  here since it wasn't needed to unblock this story, and speculating
-  further without testing it would just reintroduce the kind of unverified
-  claim this pass was trying to eliminate.
+- ~~If a real performance need for the index shows up later..., the next
+  thing to check is whether Couchbase Lite's native SDK-level
+  index-creation API is reachable some other way than SQL++ DDL over
+  REST~~ - **resolved 2026-08-26**: yes. Edge Server's config schema
+  (`config_schema.json`) has a per-collection `"indexes"` property -
+  `{"<indexName>": "<SQL++ field-list expression>"}` - declared statically
+  in `config.json`, applied when the database opens. Confirmed working
+  against the live instance: added indexes to all 6 collections the app
+  actually queries via ad-hoc SQL++ (`menu_items`, `modifiers`,
+  `employees`, `customers`, `orders`, `order_status_events` - matching
+  each one's real `WHERE`/`ORDER BY` fields in `webapp/src/views/*.jsx`),
+  restarted, confirmed clean startup (no errors) and every affected query
+  still returns `200`. **One boundary honestly unconfirmed**: the ad-hoc
+  `_query` endpoint has no `EXPLAIN` support either (`400`, same "N1QL
+  syntax error" family as the original DDL finding), so there's no way to
+  directly prove the query planner is *using* the index rather than just
+  accepting the config key - "the config is valid and doesn't break
+  anything" is confirmed; "the planner uses it" is not, and isn't
+  overclaimed here. See `edge-server/README.md`'s Story 2 section for the
+  full transcript.

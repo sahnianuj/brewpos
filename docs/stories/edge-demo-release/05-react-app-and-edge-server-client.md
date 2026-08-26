@@ -115,13 +115,29 @@ React app that only renders the label screen does not satisfy this story.
       RBAC primitive locally, so this filter is load-bearing for access
       control too, not just query shape - same finding story 4 already
       established for the label station, now true for KDS as well).
+      **Revised 2026-08-26**: a `QUEUED` item no longer appears the instant
+      an order is placed - it now waits for its own Label Station
+      "Acknowledge Printed" event (see story 6) before showing up here.
+      Deliberate workflow change, not a bug: the label goes on the cup
+      before prep starts, so the ticket shouldn't jump ahead of it.
+      Items already past `QUEUED` (someone already clicked Start) are
+      exempt from the gate - it only governs when an item first appears,
+      not ones already in prep. Espresso and Warming stay two fully
+      independent queries/queues either way.
 - [x] **`/pickup`** (← `pickup.js`/`pickup.html`): board of `READY` orders,
       "Mark Picked Up" advancing via `orderLogic.js::completeOrder`.
 - [x] **`/manager`** (← `manager.js`/`manager.html`): read-only stat tiles
       (active/completed/revenue/avg order value) + a recent-orders table.
       Never writes.
 - [x] **`/label`**: the original scope of this story - see the mockup and
-      field mapping below, unchanged from the original design.
+      field mapping below. **Revised 2026-08-26**: originally one device
+      scoped to a single station (matching the label-station credential's
+      RBAC grant, which has no per-station primitive anyway - story 4).
+      Now shows **both** stations' items on the same shared device -
+      printing/acknowledging a label is what gates that specific item onto
+      its own station's KDS (see above), so one Label Station has to be
+      able to act on every station's items, not just one. Each card still
+      shows its own station chip.
 
 ## The label screen specifically
 
@@ -191,14 +207,17 @@ explicitly for this reason, not just the UNNEST-based ones.
       Label Station view within ~3s.
 - [x] Items already printed (story 6) are excluded from the queue.
 
-## The primary success signal - unchanged from the original story
+## The primary success signal - revised 2026-08-26 for the KDS print-gate
 
 **Place a real order on `/register`** (not a scripted/seeded one) with at
-least one item for a given station, and confirm it shows up live on that
-station's KDS view **and** the Label Station view within a couple of
-seconds, no manual refresh. `generate_orders.py`/`simulate_traffic.py` are
-for keeping screens busy during a demo (story 8), not the proof sync
-works.
+least one item for a given station, and confirm it shows up live on the
+**Label Station** view within a couple of seconds, no manual refresh -
+**not** on that station's KDS view yet, which is the whole point of the
+gate (story 5/6's revision - see there for why). Then tap **Acknowledge
+Printed** on that item and confirm it shows up live on the matching KDS
+view within a couple of seconds after that. `generate_orders.py`/
+`simulate_traffic.py` are for keeping screens busy during a demo (story
+8), not the proof sync works.
 
 ## Out of scope
 

@@ -62,15 +62,19 @@ single-device party trick, the whole shop staying open.
          both KDS views, Pickup, Manager, Label Station) - each configured
          via story 7's onboarding to its own local role/credential.
       2. Place an order on Register with at least one item per station.
-      3. Watch it appear live, within a couple of seconds, on: the matching
-         KDS view(s), the Label Station view, and Manager's table - no
-         manual refresh anywhere. Narrate that all of this is now flowing
-         through the same Edge Server instance, not five separate Capella
-         connections.
-      4. Advance the item through KDS (Start → Mark Ready); tap "Acknowledge
-         Printed" on the Label Station. Confirm both write paths land as
-         new `pos.order_status_events` documents, visible in Capella's
-         document browser within seconds.
+      3. Watch it appear live, within a couple of seconds, on the **Label
+         Station** view and **Manager's** table - no manual refresh
+         anywhere. **It will not appear on either KDS view yet** - this is
+         the deliberate workflow (story 5/6's revision): the label goes on
+         the cup before prep starts, so KDS waits for the print
+         acknowledgment rather than jumping ahead of it. Narrate this
+         explicitly, it's easy for an audience to read as a bug otherwise.
+      4. Tap **"Acknowledge Printed"** on the Label Station for that item -
+         watch it appear live on the *matching* KDS view within a couple of
+         seconds (Espresso item → Espresso KDS only, etc.), and confirm the
+         write landed as a new `pos.order_status_events` document, visible
+         in Capella's document browser within seconds. Then advance it
+         through KDS (Start → Mark Ready) as normal.
       5. Mark the order picked up on Pickup; confirm Manager's table
          reflects `COMPLETED`.
 - [x] **A "cut the WAN, keep the LAN" step** - stop just Edge Server's
@@ -92,8 +96,11 @@ single-device party trick, the whole shop staying open.
       automatically - no manual retry, no app restart, no data loss.
 - [x] Rough per-step timing notes for a live audience, measured during the
       verification above (not estimated):
-      - Order-placed → visible on another role's live view: **~2-3s**
-        (SSE changes-feed round-trip + query re-run).
+      - Order-placed → visible on Label Station / Manager (both immediate,
+        no gate): **~2-3s** (SSE changes-feed round-trip + query re-run).
+      - Acknowledge Printed → visible on the matching KDS (the gated hop):
+        confirmed live at **~1s** in testing - same SSE mechanism, just
+        triggered by the print-ack write instead of the order write.
       - `DELETE /_replicate/{id}` → `status: Stopped` confirmed: **~1s**.
       - `POST /_replicate` (resume) → `status: Idle` with all queued docs
         flushed: **~4s** for 4 documents at this demo's scale - budget

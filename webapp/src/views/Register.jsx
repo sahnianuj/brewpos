@@ -33,50 +33,68 @@ export default function Register() {
   const [employeeId, setEmployeeId] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+
     (async () => {
-      // Explicit field lists throughout, not `alias.*` - confirmed
-      // empirically that `SELECT alias.*` always nests the result under
-      // the alias key (e.g. `{m: {...}}` instead of a flat row), not just
-      // in UNNEST projections as story 6 originally found - a broader
-      // version of the same finding.
-      const [menu, mods, emps, custs] = await Promise.all([
-        runQuery(
-          "menu_items",
-          `SELECT m.itemId, m.name, m.category, m.station, m.availableSizes, m.sizePricing,
-                  m.recipe, m.allowedCustomizations, m.isActive
-           FROM _ AS m WHERE m.isActive = true ORDER BY m.category, m.name`
-        ),
-        runQuery(
-          "modifiers",
-          `SELECT mo.modifierId, mo.modifierType, mo.label, mo.value, mo.extraCharge
-           FROM _ AS mo ORDER BY mo.modifierType, mo.label`
-        ),
-        runQuery(
-          "employees",
-          `SELECT e.employeeId, e.displayName, e.storeId, e.role, e.assignedStation
-           FROM _ AS e WHERE e.storeId = $storeId ORDER BY e.displayName`,
-          { storeId: STORE_ID }
-        ),
-        runQuery(
-          "customers",
-          `SELECT c.customerId, c.displayName, c.homeStoreId, c.loyalty
-           FROM _ AS c ORDER BY c.displayName`
-        ),
-      ]);
-      setMenuItems(menu);
-      setModifiersByType(() => {
-        const byType = {};
-        for (const m of mods) (byType[m.modifierType] ||= []).push(m);
-        return byType;
-      });
-      setModifierIndex(buildModifierIndex(mods));
-      setEmployees(emps.filter((e) => e.role === "CASHIER" || e.role === "MANAGER"));
-      setCustomers(custs);
-      setLoading(false);
+      setLoading(true);
+      setLoadError(null);
+      try {
+        // Explicit field lists throughout, not `alias.*` - confirmed
+        // empirically that `SELECT alias.*` always nests the result under
+        // the alias key (e.g. `{m: {...}}` instead of a flat row), not just
+        // in UNNEST projections as story 6 originally found - a broader
+        // version of the same finding.
+        const [menu, mods, emps, custs] = await Promise.all([
+          runQuery(
+            "menu_items",
+            `SELECT m.itemId, m.name, m.category, m.station, m.availableSizes, m.sizePricing,
+                    m.recipe, m.allowedCustomizations, m.isActive
+             FROM _ AS m WHERE m.isActive = true ORDER BY m.category, m.name`
+          ),
+          runQuery(
+            "modifiers",
+            `SELECT mo.modifierId, mo.modifierType, mo.label, mo.value, mo.extraCharge
+             FROM _ AS mo ORDER BY mo.modifierType, mo.label`
+          ),
+          runQuery(
+            "employees",
+            `SELECT e.employeeId, e.displayName, e.storeId, e.role, e.assignedStation
+             FROM _ AS e WHERE e.storeId = $storeId ORDER BY e.displayName`,
+            { storeId: STORE_ID }
+          ),
+          runQuery(
+            "customers",
+            `SELECT c.customerId, c.displayName, c.homeStoreId, c.loyalty
+             FROM _ AS c ORDER BY c.displayName`
+          ),
+        ]);
+        if (cancelled) return;
+        setMenuItems(menu);
+        setModifiersByType(() => {
+          const byType = {};
+          for (const m of mods) (byType[m.modifierType] ||= []).push(m);
+          return byType;
+        });
+        setModifierIndex(buildModifierIndex(mods));
+        setEmployees(emps.filter((e) => e.role === "CASHIER" || e.role === "MANAGER"));
+        setCustomers(custs);
+        setLoading(false);
+      } catch (e) {
+        if (cancelled) return;
+        console.error("[register] initial load failed", e);
+        setLoadError(e);
+        setLoading(false);
+      }
     })();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAttempt]);
 
   const menuItemsById = useMemo(() => new Map(menuItems.map((m) => [m.itemId, m])), [menuItems]);
   const customersById = useMemo(() => new Map(customers.map((c) => [c.customerId, c])), [customers]);
@@ -167,6 +185,20 @@ export default function Register() {
     }
   }
 
+  if (loadError) {
+    return (
+      <div className="card" style={{ background: "#fbdcd9" }}>
+        <strong>Couldn't load the menu.</strong>
+        <p>{loadError.message}</p>
+        <p className="muted" style={{ fontSize: "0.85rem" }}>
+          Common causes: Edge Server isn't reachable at the host/port from setup, or this browser
+          hasn't trusted its HTTPS certificate yet (visit the host URL directly once and accept the
+          warning - see webapp/README.md).
+        </p>
+        <button onClick={() => setLoadAttempt((n) => n + 1)}>Retry</button>
+      </div>
+    );
+  }
   if (loading) return <p className="muted">Loading menu...</p>;
 
   return (

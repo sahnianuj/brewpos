@@ -1,12 +1,13 @@
-// Label Station: the moment a line item lands at its station, show a
+// Label Station: the moment a line item lands at ANY station, show a
 // printable label - before prep starts. Stories 5 (screen) + 6 (write-back)
 // combined, since they're the same view.
 //
-// Station-level narrowing (only this device's station) happens client-side
-// here, same as KDS - `label-1` (or any label-station credential) can read
-// every order regardless of station via Edge Server's local RBAC; the
-// `i.station = $station` filter below is what actually narrows the queue,
-// and is load-bearing for access control, not just query shape (story 4).
+// Revision (2026-08-26): one shared Label Station device now serves BOTH
+// stations (not Espresso-only) - printing/acknowledging a label is what
+// gates that specific line item onto its OWN station's KDS queue (see
+// Kds.jsx's revision note), so a single device has to be able to see and
+// act on every station's items, not just one. Each card still shows its
+// own station chip so a barista/runner can tell them apart at a glance.
 //
 // "Already printed" exclusion: story 6's write-back records an
 // order_status_event (scope=LINE_ITEM, actorRole=LABEL_STATION) per
@@ -19,22 +20,12 @@ import { createDoc } from "../edge/writes.js";
 import { newEventIds } from "../edge/ids.js";
 import { STORE_ID } from "../utils.js";
 
-// This device's station - hardcoded here rather than read from role config,
-// since Edge Server's local RBAC has no per-station primitive anyway (both
-// stations share one `label-1` credential, per story 4) - a real fleet
-// would run one label device per station, each pointed at its own station
-// via this same constant (or a future onboarding field, not built this
-// release - see story 7's "no role beyond the six" out-of-scope note).
-const STATION = "ESPRESSO_BAR";
-const STATION_LABEL = "Espresso Bar";
-
 const QUEUE_SQL = `
   SELECT META(o).id AS orderKey, o.orderId, o.orderName, o.storeId,
          i.lineItemId, i.name, i.size, i.station, i.customizations
   FROM _ AS o
   UNNEST o.items AS i
   WHERE o.storeId = $storeId
-    AND i.station = $station
 `;
 
 const PRINTED_EVENTS_SQL = `
@@ -48,11 +39,12 @@ const PRINTED_EVENTS_SQL = `
 export default function Label() {
   const { data: items, error: itemsError } = useLiveQuery("orders", QUEUE_SQL, {
     storeId: STORE_ID,
-    station: STATION,
   });
-  const { data: printedEvents } = useLiveQuery("order_status_events", PRINTED_EVENTS_SQL, {
-    storeId: STORE_ID,
-  });
+  const { data: printedEvents, error: printedError } = useLiveQuery(
+    "order_status_events",
+    PRINTED_EVENTS_SQL,
+    { storeId: STORE_ID }
+  );
   const [printPreview, setPrintPreview] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
 
@@ -91,14 +83,23 @@ export default function Label() {
     }
   }
 
+  const error = itemsError || printedError;
+  if (error) {
+    return (
+      <div>
+        <h1>Label Station</h1>
+        <div className="sync-banner error">{error.message}</div>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <h1>Label Station - {STATION_LABEL}</h1>
-      {itemsError && <div className="sync-banner error">{itemsError.message}</div>}
+      <h1>Label Station</h1>
       {items === null ? (
         <p className="muted">Loading...</p>
       ) : queue.length === 0 ? (
-        <p className="empty-state">No pending labels for this station. 🎉</p>
+        <p className="empty-state">No pending labels. 🎉</p>
       ) : (
         <div className="grid board-grid">
           {queue.map((item) => {

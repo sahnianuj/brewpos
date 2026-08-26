@@ -245,14 +245,36 @@ curl -u admin:'<password>' -XPOST http://localhost:59840/store.operations.orders
 # => []  (empty - no documents yet, story 3 populates this)
 ```
 
-**Conclusion**: this story ships **without** `idx_orders_store_status` -
-an explicitly accepted demo-scale tradeoff (same posture
-`scripts/setup_capella.py` already takes for its own primary indexes), not
-a silently-skipped gap. If indexing turns out to matter for performance
-once story 7's label query is live, the next thing to check is whether
-Couchbase Lite's native SDK-level index API (as opposed to SQL++ DDL over
-REST) is reachable some other way - not investigated further here since
-it wasn't needed to unblock this story.
+**Conclusion (at the time)**: this story shipped **without**
+`idx_orders_store_status` - an explicitly accepted demo-scale tradeoff
+(same posture `scripts/setup_capella.py` already takes for its own
+primary indexes), not a silently-skipped gap. Index creation over the
+`_query` endpoint itself genuinely doesn't work (confirmed above) - that
+part stands.
+
+**Resolved differently, 2026-08-26**: indexes turned out to be reachable
+after all, just not via REST DDL. Edge Server's config schema
+(`config_schema.json`) has a per-collection `"indexes"` property -
+`{"<name>": "<SQL++ field-list expression>"}` - declared statically in
+`config.json`, applied when the database opens:
+
+```json5
+"pos.orders": {
+  "indexes": { "idx_orders_store_status": "storeId, orderStatus, createdAt" }
+}
+```
+
+Confirmed against the live instance: added indexes on all 6 collections
+the app actually queries via ad-hoc SQL++ (matching each one's real
+`WHERE`/`ORDER BY` fields), restarted with no errors, and every affected
+query still returns `200`. **What's genuinely still unconfirmed**: the
+`_query` endpoint has no `EXPLAIN` support (`400`, same error family as
+the `CREATE INDEX` finding above), so there's no way to directly prove
+the planner is *using* the index rather than Edge Server just silently
+accepting a config key it ignores. "The config is valid and doesn't break
+anything" is confirmed; "the planner uses it" is not - flagged honestly
+rather than assumed either way. See story 2's own file for the same
+writeup.
 
 ## Story 3: connecting to Capella upstream
 

@@ -97,6 +97,12 @@ one device's. `generate_orders.py`/`simulate_traffic.py` still exist to
 keep screens busy *during* a demo (story 8) - still not the proof sync
 works; a real order clicked through the React Register is.
 
+**Revised 2026-08-26**: "shows up live" isn't simultaneous across every
+role anymore, by design - KDS specifically waits for its item's Label
+Station print-acknowledgment before it appears (story 5/6's revision),
+rather than reacting to the raw order write directly. The requirement
+still holds, just routed through one more real write in between.
+
 ## Target architecture for this release
 
 ```
