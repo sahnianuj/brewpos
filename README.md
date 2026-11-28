@@ -1,5 +1,8 @@
 # Brew POS Demo (Couchbase Capella + Edge Server + React)
 
+> **▶ [Watch the 7.5-minute narrated pitch](https://d2jarffw44g5s0.cloudfront.net/)**: why a store's
+> point of sale must keep working when the internet drops, the architecture, and a live outage demo.
+
 A working point-of-sale demo modeled on how a modern coffee shop chain splits an
 order across fulfillment stations - a register that takes the order, an
 espresso bar and a warming station that each see only their own line
@@ -19,7 +22,7 @@ sync from) is a one-time admin step, covered below.
 
 ## Demo
 
-![Orders placed on the Register appearing live on the Espresso KDS, Warming Station KDS, Label Station, and Pickup Board, then the store keeps working while the Capella App Endpoint is paused and catches up once it is resumed](docs/media/pos-demo-preview.gif)
+[![Orders placed on the Register appearing live on the Espresso KDS, Warming Station KDS, Label Station, and Pickup Board, then the store keeps working while the Capella App Endpoint is paused and catches up once it is resumed. Click to watch the narrated pitch.](docs/media/pos-demo-preview.gif)](https://d2jarffw44g5s0.cloudfront.net/)
 
 An order goes in on the Register and shows up live on the Espresso and
 Warming Station KDS screens, the Label Station, and the Pickup Board -
@@ -27,6 +30,11 @@ no refresh, no polling. Midway through, the Capella App Endpoint is paused
 to simulate a lost WAN link: the store keeps taking and fulfilling orders
 against its Edge Server, and everything syncs to Capella once the endpoint
 is resumed. (Shown at 2x speed.)
+
+**▶ [Watch the narrated pitch](https://d2jarffw44g5s0.cloudfront.net/)** (7.5 min): why in-store point
+of sale must keep working without the internet, an architecture walkthrough, and this demo explained
+screen by screen. Script: [docs/pitch.md](docs/pitch.md) · source: [pitch/](pitch/) ·
+re-render with `make pitch-video`, publish with `make publish-pitch`.
 
 ## Contents
 

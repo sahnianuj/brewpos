@@ -1,0 +1,740 @@
+{
+  "title": "BrewPOS: the store never stops",
+  "voice_note": "Narration is written to be spoken: numbers and acronyms are spelled the way the voice should say them. Demo beats carry a `demo` block: the source clip range (seconds in the recording), the panes to spotlight, and a caption.",
+  "scenes": [
+    {
+      "id": "open",
+      "chapter": null,
+      "beats": [
+        {
+          "id": "open-1",
+          "text": "Every coffee shop chain runs on its point of sale. When the register stops, the line stops, and so does the revenue."
+        },
+        {
+          "id": "open-2",
+          "text": "This is BrewPOS: a point of sale built on Couchbase, where every store keeps taking, making and handing off orders, even when its internet connection to the cloud is gone. And when the connection comes back, everything syncs on its own."
+        },
+        {
+          "id": "open-3",
+          "text": "In the next few minutes: why stores need this, the architecture that makes it work, and a recorded demo where we cut a store off from the cloud in the middle of service."
+        }
+      ]
+    },
+    {
+      "id": "problem",
+      "chapter": "The problem",
+      "beats": [
+        {
+          "id": "prob-1",
+          "text": "In retail, the store's internet link is the least reliable part of the system. A cut cable, a router reboot, a provider outage, a congested network at the morning rush. Across a chain of hundreds of stores, some store is offline right now."
+        },
+        {
+          "id": "prob-2",
+          "text": "Most cloud point of sale systems treat a database in the cloud as the only source of truth. Every tap on the register is a round trip to a data center far away. When the link drops, the register freezes, the kitchen screens go blank, and staff fall back to pen and paper."
+        },
+        {
+          "id": "prob-3",
+          "text": "And the cost lasts longer than the outage. Paper orders have to be keyed in again later, loyalty points go missing, stock counts drift, and head office loses sight of the store."
+        },
+        {
+          "id": "prob-4",
+          "text": "So the requirement is easy to say and hard to build. The store must run on its own, at local speed. And every change must still reach the central database, reliably and automatically, without anyone in the store doing anything."
+        }
+      ]
+    },
+    {
+      "id": "answer",
+      "chapter": "The answer",
+      "beats": [
+        {
+          "id": "ans-1",
+          "text": "Couchbase's answer is to put a real database in every store, and let replication do the rest."
+        },
+        {
+          "id": "ans-2",
+          "text": "Couchbase Capella, in the cloud, is the system of record. Each store runs a small Couchbase Edge Server on its own hardware. Every device in the store reads and writes to that Edge Server over the local network, and the Edge Server syncs with Capella in the background, in both directions."
+        },
+        {
+          "id": "ans-3",
+          "text": "If the link drops, nothing in the store notices. Changes queue up at the edge, and the moment the link is back, they flow up to the cloud by themselves."
+        }
+      ]
+    },
+    {
+      "id": "arch",
+      "chapter": "Architecture",
+      "beats": [
+        {
+          "id": "arch-1",
+          "text": "Here's the architecture, top to bottom: the cloud, the link, the store, and the rest of the chain.",
+          "arch": {
+            "focus": [],
+            "n": "",
+            "title": "Cloud, link, store, chain",
+            "body": "One pattern, repeated in every store: a local database at the edge, synced to one system of record in the cloud."
+          }
+        },
+        {
+          "id": "arch-2",
+          "text": "At the top is the Capella cluster: one bucket, called brew, with eight collections for stores, menu items, modifiers, employees, customers, orders, order status events and stock levels. It's the system of record for every store in the chain.",
+          "arch": {
+            "focus": [
+              [
+                558,
+                74,
+                318,
+                176
+              ]
+            ],
+            "n": "1",
+            "title": "Capella cluster",
+            "body": "The system of record for every store.",
+            "decision": "Bucket <code>brew</code>, one scope <code>pos</code>, 8 collections",
+            "why": "One scope means one App Endpoint and one replication per store."
+          }
+        },
+        {
+          "id": "arch-3",
+          "text": "In front of it sits Capella App Services, the sync gateway. Its sync functions put every document into channels: per store, per station, and per customer. So each store receives only its own data, never the whole chain's.",
+          "arch": {
+            "focus": [
+              [
+                44,
+                74,
+                470,
+                176
+              ]
+            ],
+            "n": "2",
+            "title": "App Services",
+            "body": "The sync gateway between the stores and the cloud.",
+            "decision": "Sync functions route every document to channels",
+            "why": "Each store syncs only its own data, never the whole chain's."
+          }
+        },
+        {
+          "id": "arch-4",
+          "text": "Between the cloud and the store runs one continuous, two way replication, limited to this store's channels. It's resumable: if the connection drops, it picks up exactly where it left off. No batch jobs, and no nightly exports.",
+          "arch": {
+            "focus": [
+              [
+                30,
+                248,
+                236,
+                102
+              ]
+            ],
+            "n": "3",
+            "title": "Continuous two-way sync",
+            "body": "Secure WebSocket replication of store 10492's channels.",
+            "decision": "One resumable replication per store",
+            "why": "An outage pauses sync; it never loses or duplicates a change."
+          }
+        },
+        {
+          "id": "arch-5",
+          "text": "Inside store ten four nine two, the Couchbase Edge Server is the store's own database and A P I. It controls which device may read or write each collection, and it keeps working whether or not the cloud can be reached.",
+          "arch": {
+            "focus": [
+              [
+                44,
+                414,
+                832,
+                170
+              ]
+            ],
+            "n": "4",
+            "title": "Couchbase Edge Server",
+            "body": "The store's local database and REST API, in a container on store hardware.",
+            "decision": "Every read and write is local to the store",
+            "why": "Local speed always, and no dependency on the internet."
+          }
+        },
+        {
+          "id": "arch-6",
+          "text": "Devices reach it through a small Caddy proxy on the local network, which adds H T T P S, so every browser can hold its live connections open at once.",
+          "arch": {
+            "focus": [
+              [
+                255,
+                590,
+                410,
+                146
+              ]
+            ],
+            "n": "5",
+            "title": "Caddy proxy",
+            "body": "TLS and HTTP/2 on the store LAN.",
+            "decision": "HTTPS in front of Edge Server",
+            "why": "HTTP/2 lets every screen keep its live feed open."
+          }
+        },
+        {
+          "id": "arch-7",
+          "text": "And then the devices: the register, the label station, the espresso bar and warming station kitchen screens, the pickup board and the manager's view. Each screen gets live updates from the Edge Server's changes feed within a second. No polling, and no trip to the cloud.",
+          "arch": {
+            "focus": [
+              [
+                44,
+                740,
+                832,
+                262
+              ]
+            ],
+            "n": "6",
+            "title": "Store devices",
+            "body": "One web app, one role per screen.",
+            "decision": "Live updates from Edge Server's changes feed",
+            "why": "Every screen updates within a second, with no polling and no cloud round trip."
+          }
+        },
+        {
+          "id": "arch-8",
+          "text": "Every other store runs the same pattern, with its own Edge Server, receiving only its own channels. An outage in one store affects no one else.",
+          "arch": {
+            "focus": [
+              [
+                930,
+                296,
+                330,
+                420
+              ]
+            ],
+            "n": "7",
+            "title": "The rest of the chain",
+            "body": "Same pattern, every store.",
+            "decision": "One Edge Server per store",
+            "why": "Each store is independent: one outage never spreads."
+          }
+        },
+        {
+          "id": "arch-9",
+          "text": "Two design decisions make this robust. First, devices never talk to the cloud directly, so the cloud can never be a single point of failure for the store.",
+          "arch": {
+            "focus": [
+              [
+                20,
+                346,
+                880,
+                664
+              ]
+            ],
+            "n": "8",
+            "title": "Design decision",
+            "body": "The store is self-sufficient.",
+            "decision": "Devices never call the cloud",
+            "why": "The cloud can't be a single point of failure for the store."
+          }
+        },
+        {
+          "id": "arch-10",
+          "text": "Second, the order of work is enforced by the data itself. A kitchen screen only shows an item once its cup label has been printed. There's no coordinator service that could fail.",
+          "arch": {
+            "focus": [
+              [
+                324,
+                764,
+                272,
+                114
+              ],
+              [
+                604,
+                764,
+                272,
+                114
+              ],
+              [
+                44,
+                886,
+                272,
+                114
+              ]
+            ],
+            "n": "9",
+            "title": "Design decision",
+            "body": "Workflow lives in the documents.",
+            "decision": "Label printed → item appears on its station",
+            "why": "No coordinator service to run, or to fail."
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo-online",
+      "chapter": "Demo",
+      "beats": [
+        {
+          "id": "d-intro",
+          "text": "Now the demo. We're looking at store ten four nine two, with five screens open, each signed in as a different device. The register is on the left. Across the top are the espresso bar kitchen screen and the label station. Below are the warming station and the pickup board.",
+          "demo": {
+            "from": 0.2,
+            "to": 3.0,
+            "label": "Five devices, one store",
+            "cap": "Each screen is a browser signed in to the store's Edge Server as a different device.",
+            "focus": [
+              [
+                "register",
+                0.12,
+                "Register"
+              ],
+              [
+                "espresso",
+                0.38,
+                "Espresso bar"
+              ],
+              [
+                "label",
+                0.5,
+                "Label station"
+              ],
+              [
+                "warming",
+                0.68,
+                "Warming station"
+              ],
+              [
+                "pickup",
+                0.82,
+                "Pickup board"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-order",
+          "text": "A loyalty customer, Jordan Lee, orders a birthday cake pop and a tall caramel macchiato with two percent milk. The cashier builds the order on the register and submits it.",
+          "demo": {
+            "from": 3.0,
+            "to": 15.4,
+            "label": "Taking an order",
+            "cap": "Register: a cake pop and a tall caramel macchiato for loyalty customer Jordan Lee.",
+            "focus": [
+              [
+                "register",
+                0,
+                "Register"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-label",
+          "text": "The order is written to the store's Edge Server, and within a second the label station shows one label per item: the customer's name, the item and its options, and the station that will make it. Each label is printed and acknowledged.",
+          "demo": {
+            "from": 15.4,
+            "to": 24.0,
+            "label": "Labels print",
+            "cap": "Label station: one cup label per item, including which station makes it.",
+            "focus": [
+              [
+                "label",
+                0,
+                "Label station"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-kds",
+          "text": "Only once its label is printed does an item appear on its station. The macchiato goes to the espresso bar, and the cake pop to the warming station. Each team starts its item and marks it ready, independently.",
+          "demo": {
+            "from": 24.0,
+            "to": 39.0,
+            "label": "Making the order",
+            "cap": "Kitchen screens: each station sees only its own items: queued, preparing, ready.",
+            "focus": [
+              [
+                "espresso",
+                0,
+                "Espresso bar"
+              ],
+              [
+                "warming",
+                0,
+                "Warming station"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-pickup",
+          "text": "When the last item is ready, the whole order turns ready on the pickup board, and the customer collects it.",
+          "demo": {
+            "from": 39.0,
+            "to": 43.2,
+            "label": "Ready for pickup",
+            "cap": "Pickup board: the order is ready once every item in it is ready.",
+            "focus": [
+              [
+                "pickup",
+                0,
+                "Pickup board"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-query",
+          "text": "Now the cloud side. In Capella, a SQL plus plus query counts this store's orders. Right now, it says fifteen.",
+          "demo": {
+            "from": 43.4,
+            "to": 45.6,
+            "label": "The cloud view",
+            "cap": "Capella: SELECT COUNT(1) FROM brew.pos.orders WHERE storeId = '10492'",
+            "focus": [
+              [
+                "qeditor",
+                0,
+                "SQL++ query"
+              ],
+              [
+                "qresult",
+                0.6,
+                "Orders in Capella"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-query2",
+          "text": "Run it again, and it says sixteen: the order we just placed in the store has already reached the cloud.",
+          "demo": {
+            "from": 45.6,
+            "to": 50.0,
+            "label": "Synced in seconds",
+            "cap": "Capella: 15 → 16. The new order reached the cloud within seconds.",
+            "focus": [
+              [
+                "qresult",
+                0,
+                "Orders in Capella"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-pause",
+          "text": "Next, we simulate an internet outage. We pause the App Endpoint that the store syncs with, and Capella shows it as offline. The store is now cut off from the cloud.",
+          "demo": {
+            "from": 50.0,
+            "to": 63.6,
+            "label": "Cutting the link",
+            "cap": "Pausing the App Endpoint: the store can no longer reach the cloud.",
+            "focus": [
+              [
+                "endpoint",
+                0,
+                "App Endpoint"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo-offline",
+      "chapter": "Demo",
+      "beats": [
+        {
+          "id": "d-off1",
+          "text": "Back in the store, business carries on. Jordan orders a cappuccino and a matcha latte. The labels print, the espresso bar makes both drinks, and the order is ready for pickup. Same speed, same flow. No errors, and no paper.",
+          "demo": {
+            "from": 63.8,
+            "to": 88.0,
+            "label": "Offline: service continues",
+            "cap": "Offline order: cappuccino and matcha latte, labelled, made and ready, all at local speed.",
+            "focus": [
+              [
+                "register",
+                0,
+                "Register"
+              ],
+              [
+                "label",
+                0.3,
+                "Label station"
+              ],
+              [
+                "espresso",
+                0.5,
+                "Espresso bar"
+              ],
+              [
+                "pickup",
+                0.8,
+                "Pickup board"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-offq",
+          "text": "In Capella, the count is still sixteen. The cloud hasn't seen this order. It's waiting safely in the store's Edge Server.",
+          "demo": {
+            "from": 88.6,
+            "to": 94.8,
+            "label": "The cloud can't see it",
+            "cap": "Capella still counts 16 orders: the new one is queued at the edge.",
+            "focus": [
+              [
+                "qresult",
+                0,
+                "Still 16"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-off2",
+          "text": "A third order: a bacon, gouda and egg sandwich. It goes straight to the warming station, and on to the pickup board. The store has no idea the cloud is gone, and neither do the customers.",
+          "demo": {
+            "from": 95.5,
+            "to": 113.0,
+            "label": "Offline: still serving",
+            "cap": "Offline order: food goes to the warming station, then the pickup board.",
+            "focus": [
+              [
+                "register",
+                0,
+                "Register"
+              ],
+              [
+                "label",
+                0.3,
+                "Label station"
+              ],
+              [
+                "warming",
+                0.55,
+                "Warming station"
+              ],
+              [
+                "pickup",
+                0.82,
+                "Pickup board"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-offq2",
+          "text": "And the cloud still says sixteen.",
+          "demo": {
+            "from": 113.6,
+            "to": 124.5,
+            "label": "Two orders behind",
+            "cap": "Capella: still 16. Two orders are waiting at the edge.",
+            "focus": [
+              [
+                "qresult",
+                0,
+                "Still 16"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo-recover",
+      "chapter": "Demo",
+      "beats": [
+        {
+          "id": "d-resume",
+          "text": "Now the internet comes back. We resume the App Endpoint, and it shows online again. Nobody touches anything in the store.",
+          "demo": {
+            "from": 126.0,
+            "to": 136.8,
+            "label": "The link returns",
+            "cap": "Resuming the App Endpoint: the cloud is reachable again.",
+            "focus": [
+              [
+                "endpoint",
+                0,
+                "App Endpoint"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-after",
+          "text": "Service simply continues. A blueberry muffin is ordered, labelled, warmed and handed off, while in the background the Edge Server reconnects and replays everything it queued.",
+          "demo": {
+            "from": 137.4,
+            "to": 159.0,
+            "label": "Back online",
+            "cap": "Service never paused. Edge Server reconnects and sends its queued changes on its own.",
+            "focus": [
+              [
+                "register",
+                0,
+                "Register"
+              ],
+              [
+                "label",
+                0.3,
+                "Label station"
+              ],
+              [
+                "warming",
+                0.5,
+                "Warming station"
+              ],
+              [
+                "pickup",
+                0.8,
+                "Pickup board"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-sync",
+          "text": "Back in Capella, we run the same query a few times while the Edge Server catches up.",
+          "demo": {
+            "from": 159.3,
+            "to": 184.0,
+            "label": "Catching up",
+            "cap": "Capella: the same query, re-run while the store's queued changes sync.",
+            "focus": [
+              [
+                "qresult",
+                0,
+                "Orders in Capella"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "d-sync2",
+          "text": "And within a minute of the link returning, the count jumps from sixteen to nineteen: both orders taken during the outage, plus the one just placed. Every order, with its full status history, is now in the central database, without any human intervention.",
+          "demo": {
+            "from": 184.0,
+            "to": 192.5,
+            "label": "Everything comes home",
+            "cap": "Capella: 16 → 19. Both offline orders, plus the latest one, synced automatically.",
+            "focus": [
+              [
+                "qresult",
+                0,
+                "Orders in Capella"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "recap",
+      "chapter": "Recap",
+      "beats": [
+        {
+          "id": "rec-1",
+          "text": "So what did we see? The store took, labelled, made and handed off orders at full speed, through a complete cloud outage."
+        },
+        {
+          "id": "rec-2",
+          "text": "The cloud remained the single source of truth. When the link returned, every order and every status change synced to Capella automatically. Nothing lost, and nothing keyed in twice."
+        },
+        {
+          "id": "rec-3",
+          "text": "And it's the same architecture in every store: a Couchbase Edge Server at the edge, App Services channels deciding what each store sees, and Capella as the system of record."
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "chapter": "Recap",
+      "beats": [
+        {
+          "id": "close-1",
+          "text": "For a retailer, that means no lost sales when the network fails, no manual clean up afterwards, and a central view that's always complete."
+        },
+        {
+          "id": "close-2",
+          "text": "Your stores keep serving. Your data always comes home."
+        }
+      ]
+    }
+  ],
+  "panes": {
+    "register": [
+      0,
+      0,
+      775,
+      935
+    ],
+    "espresso": [
+      778,
+      0,
+      538,
+      462
+    ],
+    "label": [
+      1320,
+      0,
+      600,
+      462
+    ],
+    "warming": [
+      778,
+      585,
+      538,
+      350
+    ],
+    "pickup": [
+      1320,
+      585,
+      600,
+      350
+    ],
+    "qeditor": [
+      62,
+      318,
+      944,
+      242
+    ],
+    "qresult": [
+      62,
+      688,
+      944,
+      222
+    ],
+    "endpoint": [
+      1104,
+      380,
+      808,
+      500
+    ]
+  },
+  "cues": {
+    "cloud": [
+      [
+        43.4,
+        15
+      ],
+      [
+        45.8,
+        16
+      ],
+      [
+        186.3,
+        19
+      ]
+    ],
+    "link": [
+      [
+        0,
+        "online"
+      ],
+      [
+        54.7,
+        "offline"
+      ],
+      [
+        132.7,
+        "online"
+      ]
+    ]
+  }
+}

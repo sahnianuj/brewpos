@@ -11,7 +11,7 @@ INDEX_WAIT ?= 20
 EDGE_COMPOSE := docker compose -f edge-server/docker-compose.yml
 
 .DEFAULT_GOAL := help
-.PHONY: help venv install test setup seed orders bootstrap sync-deploy sync images edge-pull edge-config edge-up edge-down edge-logs offline online dev clean
+.PHONY: help venv install test setup seed orders bootstrap sync-deploy sync images edge-pull edge-config edge-up edge-down edge-logs offline online dev pitch-video pitch-stills media-infra publish-pitch clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -103,5 +103,25 @@ dev: $(EDGE_FILES) webapp/node_modules/.package-lock.json ## Start the demo: Edg
 	@echo ""
 	cd webapp && npm run dev
 
-clean: ## Remove the virtualenvs (.venv, .venv-images)
-	rm -rf $(VENV) .venv-images
+# ---- narrated pitch video (pitch/) ------------------------------------------------------------------
+PITCH_PY := .venv-pitch/bin/python
+DEMO_VIDEO ?= $(HOME)/Desktop/MongoDB-Disco-Demo.mov
+
+$(PITCH_PY):
+	python3 -m venv .venv-pitch && .venv-pitch/bin/pip install -q playwright
+
+pitch-video: $(PITCH_PY) ## Render the narrated pitch (Google Chirp 3 HD Orus; needs gcloud login + GOOGLE_TTS_PROJECT) -> pitch/out/
+	$(PITCH_PY) scripts/render_pitch_video.py --tts google --demo "$(DEMO_VIDEO)" $(ARGS)
+
+pitch-stills: $(PITCH_PY) ## Preview frames without rendering, e.g. make pitch-stills ARGS='arch-3+2,d-sync2+4'
+	$(PITCH_PY) scripts/render_pitch_video.py --tts google --demo "$(DEMO_VIDEO)" --stills "$(ARGS)"
+
+media-infra: ## Create the S3 bucket + CloudFront distribution that host the pitch (once; Terraform, needs AWS sign-in)
+	terraform -chdir=infra/media init -input=false
+	terraform -chdir=infra/media apply
+
+publish-pitch: ## Upload the rendered pitch and its watch page to S3/CloudFront; prints the link to share
+	python3 scripts/publish_pitch.py
+
+clean: ## Remove the virtualenvs (.venv, .venv-images, .venv-pitch)
+	rm -rf $(VENV) .venv-images .venv-pitch
