@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrewPOS · the store never stops</title>
+<meta name="description" content="A narrated brief: why in-store point of sale must keep working without the internet, how Couchbase Edge Server and Capella make it work, and a demo that cuts a store off from the cloud mid-service.">
+<meta property="og:title" content="BrewPOS · the store never stops">
+<meta property="og:description" content="An offline-first point of sale on Couchbase Edge Server and Capella: architecture walkthrough and an outage demo.">
+<meta property="og:image" content="{{BASE}}/pitch/brewpos-pitch-poster.jpg?v={{V}}">
+<meta property="og:type" content="video.other">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='16' fill='%2300704A'/%3E%3Cpath d='M15 26h33v9a14 14 0 0 1-14 14h-5a14 14 0 0 1-14-14z' fill='%23F6F1EA'/%3E%3Cpath d='M48 29h3a6 6 0 0 1 0 12h-4' fill='none' stroke='%23F6F1EA' stroke-width='3.4'/%3E%3Crect x='11' y='51' width='42' height='4.5' rx='2.25' fill='%23E8C9A0'/%3E%3C/svg%3E">
+<style>
+  :root { --ink: #10211a; --muted: #5d6f66; --green: #00704A; --cream: #f6f1ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: radial-gradient(120% 90% at 15% 0%, #fffdf8, var(--cream) 60%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 48px; }
+  header { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 800; letter-spacing: -.4px; }
+  header svg { width: 38px; height: 38px; }
+  header b { color: var(--green); font-weight: inherit; }
+  h1 { margin: 28px 0 8px; font-size: clamp(26px, 4vw, 40px); letter-spacing: -.8px; line-height: 1.15; }
+  p.lede { margin: 0 0 22px; color: var(--muted); font-size: 17px; line-height: 1.5; }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; background: #000; box-shadow: 0 24px 60px -20px rgba(16, 33, 26, .5); }
+  ul { margin: 22px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 10px; }
+  li { padding: 8px 14px; border-radius: 999px; border: 1px solid #e4dccf; background: #fff; font-size: 14px; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="16" fill="#00704A"/><path d="M24 13c-2 3 2 5 0 8M32 11c-2 3 2 5 0 8M40 13c-2 3 2 5 0 8" fill="none" stroke="#E8C9A0" stroke-width="2.6" stroke-linecap="round"/><path d="M15 26h33v9a14 14 0 0 1-14 14h-5a14 14 0 0 1-14-14z" fill="#F6F1EA"/><path d="M48 29h3a6 6 0 0 1 0 12h-4" fill="none" stroke="#F6F1EA" stroke-width="3.4"/><rect x="11" y="51" width="42" height="4.5" rx="2.25" fill="#E8C9A0"/></svg>
+    <span>Brew<b>POS</b></span>
+  </header>
+  <h1>A point of sale that keeps serving when the internet doesn't</h1>
+  <p class="lede">A {{MINUTES}}-minute narrated brief: why in-store systems can't depend on the cloud link, how Couchbase Edge Server and Capella keep every store running and every order synced, an architecture walkthrough, and a recorded demo that cuts a store off from the cloud in the middle of service.</p>
+  <video controls playsinline preload="metadata" poster="/pitch/brewpos-pitch-poster.jpg?v={{V}}">
+    <source src="/pitch/brewpos-pitch.mp4?v={{V}}" type="video/mp4">
+    Your browser can't play this video. <a href="/pitch/brewpos-pitch.mp4?v={{V}}">Download it</a> instead.
+  </video>
+  <ul>
+    <li>The problem</li><li>The Couchbase answer</li><li>Architecture walkthrough</li>
+    <li>Demo: an order, end to end</li><li>Demo: the cloud link cut</li><li>Demo: automatic catch-up</li><li>Recap</li>
+  </ul>
+  <footer>Demo application with synthetic data: the stores, menu and customers are fictional. Not an official Couchbase project.</footer>
+</main>
+</body>
+</html>

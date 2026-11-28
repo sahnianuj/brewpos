@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BrewPOS · pitch</title>
+<!-- The pitch video stage: 1920 x 1080, every visual a function of time (window.__render(t)), so scripts/render_pitch_video.py
+     can capture it frame by frame. The demo recording is composited underneath by the renderer (the page is transparent
+     where it plays). Open /pitch/pitch.html?play from a server at the repo root to preview in real time (no audio, no recording). -->
+<link rel="stylesheet" href="pitch.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="cup" viewBox="0 0 64 64">
+      <rect x="2" y="2" width="60" height="60" rx="16" fill="#00704A"/>
+      <path d="M24 13c-2 3 2 5 0 8M32 11c-2 3 2 5 0 8M40 13c-2 3 2 5 0 8" fill="none" stroke="#E8C9A0" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M15 26h33v9a14 14 0 0 1-14 14h-5a14 14 0 0 1-14-14z" fill="#F6F1EA"/>
+      <path d="M48 29h3a6 6 0 0 1 0 12h-4" fill="none" stroke="#F6F1EA" stroke-width="3.4"/>
+      <rect x="11" y="51" width="42" height="4.5" rx="2.25" fill="#E8C9A0"/>
+    </symbol>
+    <symbol id="i-store" viewBox="0 0 48 48"><path d="M6 18l4-10h28l4 10" fill="none" stroke="#1fbf83" stroke-width="3" stroke-linejoin="round"/><path d="M6 18h36v4a6 6 0 0 1-12 0 6 6 0 0 1-12 0 6 6 0 0 1-12 0z" fill="#1fbf83"/><path d="M10 26v14h28V26" fill="none" stroke="#1fbf83" stroke-width="3"/><rect x="20" y="30" width="8" height="10" fill="#1fbf83"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 48 48"><path d="M14 38a9 9 0 0 1-1-18 12 12 0 0 1 23-3 9 9 0 0 1 1 21z" fill="#6fb1ff"/></symbol>
+    <symbol id="i-db" viewBox="0 0 48 48"><ellipse cx="24" cy="11" rx="15" ry="6" fill="#ea2328"/><path d="M9 11v26c0 3.3 6.7 6 15 6s15-2.7 15-6V11" fill="none" stroke="#ea2328" stroke-width="3"/><path d="M9 20c0 3.3 6.7 6 15 6s15-2.7 15-6M9 29c0 3.3 6.7 6 15 6s15-2.7 15-6" fill="none" stroke="#ea2328" stroke-width="2.4" opacity=".7"/></symbol>
+  </defs>
+</svg>
+<div id="stage">
+  <div class="bg" id="bgA"><div class="glow g1"></div><div class="glow g2"></div><div class="grid"></div></div>
+  <div class="bg" id="bgB"><div class="glow g1"></div><div class="glow g2"></div><div class="grid"></div></div>
+
+  <div class="chrome" id="chrome">
+    <div class="brand"><svg><use href="#cup"/></svg><span>Brew<b>POS</b></span></div>
+    <div class="chapters" id="chapters"></div>
+  </div>
+  <div class="progress"><i id="bar"></i></div>
+
+  <!-- open -->
+  <section class="scene" data-scene="open">
+    <div class="center">
+      <svg class="mark"><use href="#cup"/></svg>
+      <h1 class="word">Brew<b>POS</b></h1>
+      <p class="tag">The store never stops.</p>
+      <div class="agenda">
+        <span data-at="open-3" data-frac="0.12">Why stores need it</span><i data-at="open-3" data-frac="0.2"></i>
+        <span data-at="open-3" data-frac="0.3">The architecture</span><i data-at="open-3" data-frac="0.42"></i>
+        <span data-at="open-3" data-frac="0.55">Demo: offline mid-service</span>
+      </div>
+      <p class="stack" data-at="open-2" data-frac="0.3">Couchbase Capella · App Services · Couchbase Edge Server · React</p>
+    </div>
+  </section>
+
+  <!-- the problem -->
+  <section class="scene" data-scene="problem">
+    <div class="pane" data-at="prob-1">
+      <div class="eyebrow">01 · The problem</div>
+      <h2>The internet is the weakest link <b class="hl">in the store</b></h2>
+      <div class="linkviz">
+        <div class="node" data-at="prob-1" data-frac="0.05"><div class="ic store"><svg><use href="#i-store"/></svg></div><div><h3>The store</h3><p>Register · kitchen screens · pickup board</p></div></div>
+        <div class="wire" data-at="prob-1" data-frac="0.1">
+          <div class="ln"></div><div class="wl">every tap is a round trip</div>
+          <div class="cut" data-at="prob-1" data-frac="0.42" data-fx="pop">✕</div>
+        </div>
+        <div class="node" data-at="prob-1" data-frac="0.08"><div class="ic cloud"><svg><use href="#i-cloud"/></svg></div><div><h3>Cloud database</h3><p>The only source of truth</p></div></div>
+      </div>
+      <div class="impact">
+        <div class="col" data-at="prob-2" data-frac="0.5"><h4>During the outage</h4>
+          <div data-at="prob-2" data-frac="0.6"><i></i>The register freezes</div>
+          <div data-at="prob-2" data-frac="0.72"><i></i>Kitchen screens go blank</div>
+          <div data-at="prob-2" data-frac="0.84"><i></i>Back to pen and paper</div>
+        </div>
+        <div class="col after" data-at="prob-3" data-frac="0.1"><h4>After it</h4>
+          <div data-at="prob-3" data-frac="0.3"><i></i>Orders keyed in twice</div>
+          <div data-at="prob-3" data-frac="0.48"><i></i>Loyalty points and stock counts drift</div>
+          <div data-at="prob-3" data-frac="0.72"><i></i>Head office loses sight of the store</div>
+        </div>
+      </div>
+      <div class="require" data-at="prob-4" data-frac="0.15">
+        <div class="rl">Requirement</div>
+        <div class="rq" data-at="prob-4" data-frac="0.25">Run on its own, <b>at local speed</b></div>
+        <div class="rq" data-at="prob-4" data-frac="0.55">Sync every change, <b>automatically</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- the answer -->
+  <section class="scene" data-scene="answer">
+    <div class="pane" data-at="ans-1">
+      <div class="eyebrow">02 · The Couchbase answer</div>
+      <h2>Put a database in every store.<br><b class="hl">Let replication do the rest.</b></h2>
+      <div class="flow3">
+        <div class="tier" data-at="ans-2" data-frac="0.5"><span class="where lan">In the store</span><h3>Devices</h3><p>Read and write locally, live updates in under a second</p>
+          <ul><li>Register</li><li>Label station</li><li>Espresso KDS</li><li>Warming KDS</li><li>Pickup board</li></ul></div>
+        <div class="lanline" data-at="ans-2" data-frac="0.55" data-fx="fade"><span>LAN</span></div>
+        <div class="tier edge" data-at="ans-2" data-frac="0.3"><span class="where lan">In the store</span><h3>Couchbase Edge Server</h3><p>The store's own database and API, on store hardware</p><ul><li>Local reads + writes</li><li>Live changes feed</li><li>Per-device access</li></ul></div>
+        <div class="syncline" data-at="ans-2" data-frac="0.72" data-fx="fade">
+          <div class="st top ok">continuous two-way sync</div>
+          <div class="rail ok" data-at="ans-2" data-frac="0.72" data-out="ans-3" data-out-frac="0.0" data-fx="fade"></div>
+          <div class="rail down" data-at="ans-3" data-frac="0.0" data-out="ans-3" data-out-frac="0.55" data-fx="fade"></div>
+          <div class="queue" data-at="ans-3" data-frac="0.08" data-out="ans-3" data-out-frac="0.55" data-fx="fade"><i></i><i></i><i></i></div>
+          <div class="st bot down" data-at="ans-3" data-frac="0.0" data-out="ans-3" data-out-frac="0.55" data-fx="fade">link down · changes queue at the edge</div>
+          <div class="rail ok" data-at="ans-3" data-frac="0.6" data-fx="fade"></div>
+          <div class="st bot ok" data-at="ans-3" data-frac="0.62" data-fx="fade">link back · the queue flushes itself</div>
+        </div>
+        <div class="tier cloud" data-at="ans-2" data-frac="0.05"><span class="where cloudw">In the cloud</span><h3>Couchbase Capella</h3><p>The system of record for every store</p><ul><li>App Services · channels</li><li>Cluster · bucket brew</li><li>SQL++ across all stores</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- architecture walkthrough -->
+  <section class="scene" data-scene="arch">
+    <div class="archhead"><div class="eyebrow">03 · Architecture walkthrough</div></div>
+    <div class="diagram" id="diagram"></div>
+    <div class="archpanel" id="archpanel"><div class="slot" id="slotA"></div><div class="slot" id="slotB"></div></div>
+  </section>
+
+  <!-- demo: three scenes share the overlay below -->
+  <section class="scene" data-scene="demo-online"></section>
+  <section class="scene" data-scene="demo-offline"></section>
+  <section class="scene" data-scene="demo-recover"></section>
+  <div class="footframe" id="footframe"></div>
+  <div class="demo" id="demo">
+    <div class="dhead">
+      <div class="eyebrow">04 · Demo · Store 10492</div>
+      <div class="actlabel" id="actlabel"></div>
+      <div class="pills">
+        <div class="pill" id="linkpill"><span class="dot"></span><span class="k">Store ⇄ Capella</span><span id="linktxt">ONLINE</span></div>
+        <div class="pill" id="cloudpill"><span class="k">Orders in Capella</span><span class="num" id="cloudnum">16</span></div>
+        <div class="pill speed" id="speedpill"></div>
+      </div>
+    </div>
+    <svg id="spot"></svg>
+    <div id="tags"></div>
+    <div class="dcap" id="dcap"></div>
+  </div>
+
+  <!-- recap -->
+  <section class="scene" data-scene="recap">
+    <div class="pane" data-at="rec-1">
+      <div class="eyebrow">05 · Recap</div>
+      <h2>What we just saw</h2>
+      <div class="decs">
+        <div class="dec" data-at="rec-1" data-frac="0.25"><div class="dn">1</div><h3>Full speed through an outage</h3><p>Orders taken, labelled, made and handed off with the cloud unreachable.</p></div>
+        <div class="dec" data-at="rec-2" data-frac="0.05"><div class="dn">2</div><h3>Nothing lost, nothing keyed twice</h3><div class="big">16<i>→</i>19</div><p>in Capella within a minute of the link returning, automatically.</p></div>
+        <div class="dec" data-at="rec-3" data-frac="0.1"><div class="dn">3</div><h3>Same pattern, every store</h3><p>Edge Server at the edge · App Services channels · Capella as the system of record.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- close -->
+  <section class="scene" data-scene="close">
+    <div class="center">
+      <div class="outcomes">
+        <div class="oc" data-at="close-1" data-frac="0.15"><b>No lost sales</b><span>when the network fails</span></div>
+        <div class="oc" data-at="close-1" data-frac="0.4"><b>No manual clean-up</b><span>sync is automatic and resumable</span></div>
+        <div class="oc" data-at="close-1" data-frac="0.68"><b>A complete central view</b><span>every order, every status change</span></div>
+      </div>
+      <div class="closeline" data-at="close-2" data-frac="0">Your stores keep serving.<br><b>Your data always comes home.</b></div>
+      <div class="endmark" data-at="close-2" data-frac="0.5"><svg><use href="#cup"/></svg><span>Brew<b>POS</b></span></div>
+      <p class="disclaimer" data-at="close-2" data-frac="0.55">Demo application with synthetic data · Couchbase Capella, App Services and Edge Server</p>
+    </div>
+  </section>
+
+  <div class="fade" id="fade"></div>
+</div>
+<script src="pitch.js"></script>
+</body>
+</html>
