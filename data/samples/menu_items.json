@@ -51,9 +51,8 @@
       "ESPRESSO_SHOTS",
       "TOPPING"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Caffe+Latte&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_001.webp"
   },
   {
     "_id": "menu_item::DRINK_002",
@@ -106,9 +105,8 @@
       "SYRUP",
       "ESPRESSO_SHOTS"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Cappuccino&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_002.webp"
   },
   {
     "_id": "menu_item::DRINK_003",
@@ -179,9 +177,8 @@
       "ESPRESSO_SHOTS",
       "TOPPING"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Caramel%5CnMacchiato&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_003.webp"
   },
   {
     "_id": "menu_item::DRINK_004",
@@ -253,9 +250,8 @@
       "ICE_LEVEL",
       "TOPPING"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Iced+Caramel%5CnMacchiato&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_004.webp"
   },
   {
     "_id": "menu_item::DRINK_005",
@@ -317,9 +313,8 @@
       "SYRUP",
       "ESPRESSO_SHOTS"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Vanilla+Latte&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_005.webp"
   },
   {
     "_id": "menu_item::DRINK_006",
@@ -356,9 +351,8 @@
     "allowedCustomizations": [
       "MILK_TYPE"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Pike+Place%5CnRoast&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_006.webp"
   },
   {
     "_id": "menu_item::DRINK_007",
@@ -397,9 +391,8 @@
       "SYRUP",
       "ICE_LEVEL"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Cold+Brew&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_007.webp"
   },
   {
     "_id": "menu_item::DRINK_008",
@@ -456,9 +449,8 @@
       "ICE_LEVEL",
       "TOPPING"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Vanilla+Sweet%5CnCream+Cold%5CnBrew&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_008.webp"
   },
   {
     "_id": "menu_item::DRINK_009",
@@ -523,9 +515,8 @@
       "MILK_TYPE",
       "TOPPING"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Caramel%5CnFrappuccino&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_009.webp"
   },
   {
     "_id": "menu_item::DRINK_010",
@@ -580,9 +571,8 @@
     "allowedCustomizations": [
       "TOPPING"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Mocha%5CnFrappuccino&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_010.webp"
   },
   {
     "_id": "menu_item::DRINK_011",
@@ -629,9 +619,8 @@
       "MILK_TYPE",
       "ICE_LEVEL"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Chai+Tea%5CnLatte&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_011.webp"
   },
   {
     "_id": "menu_item::DRINK_012",
@@ -678,9 +667,8 @@
       "MILK_TYPE",
       "ICE_LEVEL"
     ],
-    "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Matcha+Latte&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/DRINK_012.webp"
   },
   {
     "_id": "menu_item::FOOD_101",
@@ -710,9 +698,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Bacon%2C+Gouda%5Cn%26+Egg+Sandwich&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_101.webp"
   },
   {
     "_id": "menu_item::FOOD_102",
@@ -742,9 +729,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Turkey+Bacon%5Cn%26+Cheddar+Sandwich&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_102.webp"
   },
   {
     "_id": "menu_item::FOOD_103",
@@ -774,9 +760,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Butter+Croissant&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_103.webp"
   },
   {
     "_id": "menu_item::FOOD_104",
@@ -806,9 +791,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Blueberry+Muffin&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_104.webp"
   },
   {
     "_id": "menu_item::FOOD_105",
@@ -838,9 +822,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Spinach%2C+Feta%5Cn%26+Egg+White%5CnWrap&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_105.webp"
   },
   {
     "_id": "menu_item::FOOD_106",
@@ -870,9 +853,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Chocolate+Croissant&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_106.webp"
   },
   {
     "_id": "menu_item::FOOD_107",
@@ -902,9 +884,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Blueberry+Scone&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_107.webp"
   },
   {
     "_id": "menu_item::FOOD_108",
@@ -934,9 +915,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Chocolate+Chip%5CnCookie&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_108.webp"
   },
   {
     "_id": "menu_item::FOOD_109",
@@ -966,9 +946,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Birthday+Cake%5CnPop&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_109.webp"
   },
   {
     "_id": "menu_item::FOOD_110",
@@ -998,9 +977,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Everything+Bagel%5Cnwith+Cream%5CnCheese&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_110.webp"
   },
   {
     "_id": "menu_item::FOOD_111",
@@ -1030,9 +1008,8 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Ham+%26+Cheese%5CnCroissant&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_111.webp"
   },
   {
     "_id": "menu_item::FOOD_112",
@@ -1062,8 +1039,7 @@
     "allowedCustomizations": [
       "WARMING"
     ],
-    "imageUrl": "https://placehold.co/640x640/1E3932/FFFFFF?text=Impossible+Breakfast%5CnSandwich&font=roboto",
-    "imageSource": "placeholder",
-    "isActive": true
+    "isActive": true,
+    "image": "/menu/FOOD_112.webp"
   }
 ]

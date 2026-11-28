@@ -3,10 +3,14 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-images/
 venv/
 
-# Environment
+# Environment - .env and any copies (.env.backup, .env.local, ...) hold
+# secrets; only the template is committed.
 .env
+.env.*
+!.env.example
 
 # Edge Server - config.json/users.json hold real credentials (upstream
 # App User password from story 3 onward, user password hashes always).
@@ -46,3 +50,6 @@ build/
 *.dex
 .cxx/
 local.properties
+
+# Intermediate PNGs from scripts/generate_menu_images.py (only the .webp is kept).
+webapp/public/menu/*.png

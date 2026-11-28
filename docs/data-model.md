@@ -92,15 +92,15 @@ in a demo:
     ]
   },
   "allowedCustomizations": ["MILK_TYPE", "SYRUP", "ESPRESSO_SHOTS", "TOPPING"],
-  "imageUrl": "https://placehold.co/640x640/00704A/FFFFFF?text=Caffe+Latte&font=roboto",
-  "imageSource": "placeholder",
+  "image": "/menu/DRINK_001.webp",
   "isActive": true
 }
 ```
 `recipe.ingredients[].ingredientId` is the link into `pos.stock_levels`.
-`imageSource` is currently always `placeholder` (a generated,
-brand-neutral card) — see README for why. The field also accepts
-`wikimedia_commons` if you swap in verified real photos later.
+`image` is a path the web app serves from `webapp/public/menu/` — only
+the path is stored, never the image bytes, so documents stay small and
+Edge Server doesn't replicate images. Optional: an item without it shows a
+coloured name tile. See the README's "Menu images" section.
 
 ### `pos.modifiers` — key `modifier::{modifierId}`
 ```json

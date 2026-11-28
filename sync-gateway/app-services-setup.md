@@ -58,15 +58,18 @@ scope name) so that works without extra config.
    one whose comment header names this collection), and **click
    Save/confirm explicitly** for each one - don't assume navigating to the
    next collection saves it for you.
+   - **`make sync-deploy`** walks you through this: it copies each of the 8
+     functions to your clipboard in turn and tells you which collection to
+     paste it into, waiting for Enter between them. No API key needed.
    - **How to know it actually saved** (field-tested the hard way): if a
      document ends up in a channel with the *exact same name as its
      collection* (e.g. a `menu_items` document lands in a channel literally
      called `menu_items`, instead of `public-menu` per our sync function),
      that's Sync Gateway's zero-config default behavior for a collection
      with **no** custom sync function attached - meaning your paste didn't
-     save. Go back and redo it. (Diagnosable via `scripts/verify_sync_function.py`,
-     which inspects a document's `_sync` extended attribute via the Server
-     SDK.)
+     save. Go back and redo it. **`make sync`** checks all 8 for you
+     (`scripts/verify_sync_function.py` writes a test document per
+     collection and reads back the channels App Services gave it).
 8. **Enable the Import Filter** for each of the 8 collections - a
    *separate* setting from the sync function above, and easy to miss
    entirely since nothing breaks loudly without it:
@@ -100,10 +103,13 @@ scope name) so that works without extra config.
      lose-your-changes-if-you-don't warning as step 7.
    - **Why this matters**: import only applies to *future* mutations from
      the moment it's enabled - documents already written by `seed_data.py`
-     before you enable this won't retroactively appear. After enabling
-     Import Filter (with the corrected function) on all 8 collections,
-     re-run `python scripts/seed_data.py` once more so those documents get
-     re-written and picked up under the now-correct filter.
+     before you enable this (or before the sync functions in step 7 were
+     saved) keep no channels, or the default ones. **Re-running
+     `seed_data.py` does not fix that**: App Services skips rewrites whose
+     content hasn't changed. Instead, once steps 7 and 8 are done on all 8
+     collections, run a **Resync** on the endpoint (take the App Endpoint
+     offline → **Resync** → bring it back online), then `make sync` to
+     confirm.
 9. Click through to **deploy/activate** this endpoint if Capella shows it
    as pending/draft after creation - a newly-created endpoint doesn't
    start serving traffic until it's deployed.
@@ -137,10 +143,14 @@ so no more "repeat per endpoint"):
 ### Scripted (recommended)
 
 ```bash
-# in .env: fill in APP_SERVICES_BASE_URL / EDGE_SERVER_UPSTREAM_USERNAME/PASSWORD first
-python scripts/create_edge_server_upstream_user.py --dry-run   # preview, no network calls
-python scripts/create_edge_server_upstream_user.py             # create/update the App User
+make edge-config    # fills EDGE_SERVER_UPSTREAM_USERNAME/PASSWORD in .env if blank,
+                    # and writes Edge Server's config.json with the same values
+.venv/bin/python scripts/create_edge_server_upstream_user.py --dry-run   # preview, no network calls
+.venv/bin/python scripts/create_edge_server_upstream_user.py             # create/update the App User
 ```
+
+`APP_SERVICES_BASE_URL` and the admin credential (§4) must be in `.env`
+first.
 
 This computes the channel grants from `data/samples/*.json`, narrowed to
 store 10492 (see the script's own `compute_channels()`), and sends one
@@ -155,8 +165,8 @@ If you want the old shared multi-store demo credential too (debugging
 only, not used by the live app anymore):
 
 ```bash
-python scripts/assign_app_service_channels.py --dry-run
-python scripts/assign_app_service_channels.py
+.venv/bin/python scripts/assign_app_service_channels.py --dry-run
+.venv/bin/python scripts/assign_app_service_channels.py
 ```
 
 ### Manual (or to understand what the scripts are doing)
@@ -183,7 +193,8 @@ endpoint. The table below shows what each collection's function assigns;
 
 1. Inside the `pos` App Endpoint: **Security > App Users > Create App User**.
 2. **App User name**: `store-10492-edge`.
-3. **Password**: whatever's in `EDGE_SERVER_UPSTREAM_PASSWORD`.
+3. **Password**: whatever's in `EDGE_SERVER_UPSTREAM_PASSWORD` (run
+   `make edge-config` first if it's blank - it generates one).
 4. Leave **Assigned App Roles** empty - this demo doesn't use named App
    Roles, only channel grants.
 5. **Assign Channels**: `store-10492`, `store-10492-espresso`,
@@ -206,6 +217,11 @@ APP_SERVICES_ADMIN_USERNAME=
 APP_SERVICES_ADMIN_PASSWORD=
 ```
 
+`make edge-config` fills the two `EDGE_SERVER_UPSTREAM_*` values for you if
+they're blank. If you change the password later, run
+`make edge-config FORCE=1` and `docker restart brewpos-edge-server` so
+Edge Server uses the new one.
+
 Find `<app-id>` on the App Services deployment's overview page in Capella.
 No scope name goes on the end here - `create_edge_server_upstream_user.py`
 appends `/pos` itself (see `app_services_url_for_scope()` in
@@ -213,21 +229,23 @@ appends `/pos` itself (see `app_services_url_for_scope()` in
 
 ## 5. Verifying it's working
 
-1. `edge-server/etc/config.json`'s single `replications` entry should
-   connect cleanly - `docker compose logs edge-server` should show no `401`/
-   `403` errors after a restart.
-2. Doc counts on all 8 collections should be non-zero after the initial
-   pull: `curl -k -u <role>:<password> https://localhost:8443/store.pos.<collection>/`
-   (through the CORS proxy, HTTPS - see `edge-server/README.md`'s CORS
-   section for why) or `:59840` directly over plain HTTP (bypassing the
-   proxy) - see `edge-server/README.md`.
-3. Place an order via the webapp's Register view, then check the KDS
-   views - the matching line item should appear **without a page refresh**
-   (Edge Server's changes-feed drives this, not a local Replicator anymore).
-4. If something's stuck, check `docker compose logs edge-server` first
-   (upstream replication errors show there), then the browser console
-   (each Edge Server REST call logs its own errors) - see
-   `webapp/src/edge/` for where those calls are made.
+1. **`make test`** - every line should be `OK`: the cluster, the `pos`
+   endpoint as `APP_SERVICES_USERNAME`, the Admin API, and the endpoint as
+   `store-10492-edge`. An empty-body `403` means your IP isn't in the App
+   Service's Allowed IP Addresses; a `401` means a wrong password.
+2. **`make sync`** - a ✓ for all 8 collections means every sync function
+   is saved and assigning the right channels.
+3. **`make dev`** - before starting the web app it prints the Capella
+   replication status (`Idle` is healthy) and the document count per
+   collection in Edge Server. With the sample data, expect roughly
+   `stores=1, menu_items=24, modifiers=23, employees=5, customers=1` plus
+   store 10492's orders, events and stock. Edge Server only holds store
+   10492's data - that's its channel grant doing its job.
+4. Place an order on the Register, then check the KDS views - the line
+   item should appear **without a page refresh**.
+5. If something's stuck: `make edge-logs` (upstream replication errors
+   show there), then the browser console (each Edge Server REST call logs
+   its own errors - see `webapp/src/edge/`).
 
 ## Appendix: full channel reference
 

@@ -19,6 +19,25 @@ function swatchColor(item) {
   return SWATCH_COLORS[item.category] || SWATCH_COLORS.BEVERAGE;
 }
 
+// Menu photo from the item's `image` path (served from webapp/public/menu/ -
+// only the path lives in Couchbase). Falls back to the coloured name tile when
+// an item has no image or the file fails to load.
+function ItemImage({ item, className }) {
+  const [failed, setFailed] = useState(false);
+  if (item.image && !failed) {
+    return (
+      <div className={`${className} has-image`}>
+        <img src={item.image} alt={item.name} loading="lazy" onError={() => setFailed(true)} />
+      </div>
+    );
+  }
+  return (
+    <div className={className} style={{ background: swatchColor(item) }}>
+      {item.name}
+    </div>
+  );
+}
+
 export default function Register() {
   const [menuItems, setMenuItems] = useState([]);
   const [modifiersByType, setModifiersByType] = useState({});
@@ -52,7 +71,7 @@ export default function Register() {
           runQuery(
             "menu_items",
             `SELECT m.itemId, m.name, m.category, m.station, m.availableSizes, m.sizePricing,
-                    m.recipe, m.allowedCustomizations, m.isActive
+                    m.recipe, m.allowedCustomizations, m.isActive, m.image
              FROM _ AS m WHERE m.isActive = true ORDER BY m.category, m.name`
           ),
           runQuery(
@@ -221,9 +240,7 @@ export default function Register() {
             const startPrice = Math.min(...Object.values(m.sizePricing));
             return (
               <div key={m.itemId} className="menu-item" onClick={() => setCustomizeItem(m)}>
-                <div className="swatch grid" style={{ background: swatchColor(m) }}>
-                  {m.name}
-                </div>
+                <ItemImage item={m} className="swatch grid" />
                 <div className="body">
                   <div className="name">{m.name}</div>
                   <div className="price">From {money(startPrice)}</div>
@@ -347,7 +364,7 @@ function CustomizeModal({ item, modifiersByType, onCancel, onAdd }) {
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>{item.name}</h3>
-        <div className="swatch grid" style={{ background: "#00704A" }}>{item.name}</div>
+        <ItemImage item={item} className="swatch grid" />
         <div className="opt-group">
           <div className="opt-label">Size</div>
           {item.availableSizes.map((s) => (

@@ -99,7 +99,7 @@ h2 { font-size: 1.15rem; color: var(--sbux-green-dark); }
    window shows several columns and a narrow one collapses to a single
    column, instead of a fixed-width list either way. */
 .board-grid {
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   align-items: start;
 }
 
@@ -140,6 +140,9 @@ h2 { font-size: 1.15rem; color: var(--sbux-green-dark); }
   border-radius: 8px;
   margin-bottom: 0.75rem;
 }
+
+.swatch.has-image { padding: 0; overflow: hidden; background: #f3ede4; }
+.swatch.has-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .menu-item .body { padding: 0.6rem 0.75rem; }
 .menu-item .name { font-weight: 600; font-size: 0.95rem; }
@@ -275,21 +278,31 @@ th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size
 }
 .field-error { color: var(--danger); font-size: 0.82rem; }
 
-/* Label Station cards. */
+/* Label Station cards. Each card is a size container, so the label's type
+   scales with the card's own width (cqi = 1% of it) - a narrow window or a
+   narrow column gets a smaller label instead of text spilling out. Rows
+   wrap rather than overflow, and long ids break anywhere. */
 .label-card {
+  container-type: inline-size;
+  min-width: 0;
   background: var(--card-bg); border: 2px dashed var(--border); border-radius: var(--radius);
-  padding: 1rem; font-family: "Courier New", ui-monospace, monospace;
+  padding: clamp(0.65rem, 5cqi, 1rem); font-family: "Courier New", ui-monospace, monospace;
+  overflow-wrap: anywhere;
 }
-.label-card .label-head { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
-.label-card .label-for { font-size: 0.75rem; color: var(--muted); margin-top: 0.6rem; }
-.label-card .label-name { font-weight: 700; }
-.label-card .label-item { font-size: 1.1rem; font-weight: 700; margin-top: 0.5rem; }
-.label-card .label-size { font-size: 0.85rem; color: var(--muted); }
-.label-card .label-custom-line { display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 0.2rem; }
-.label-card .label-station-row { display: flex; justify-content: space-between; align-items: center; margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px dashed var(--border); font-size: 0.75rem; color: var(--muted); }
-.label-card .label-footer { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px dashed var(--border); }
-.label-card .label-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
-.label-card .label-actions button { flex: 1; }
+.label-card .label-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; font-size: clamp(0.68rem, 4cqi, 0.75rem); color: var(--muted); text-transform: uppercase; }
+.label-card .label-for { font-size: clamp(0.68rem, 4cqi, 0.75rem); color: var(--muted); margin-top: 0.6rem; }
+.label-card .label-name { font-weight: 700; font-size: clamp(0.9rem, 5.5cqi, 1rem); }
+.label-card .label-item { font-size: clamp(0.95rem, 6.5cqi, 1.1rem); font-weight: 700; margin-top: 0.5rem; line-height: 1.25; }
+.label-card .label-size { font-size: clamp(0.75rem, 4.6cqi, 0.85rem); color: var(--muted); }
+.label-card .label-custom-line { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: clamp(0.75rem, 4.6cqi, 0.85rem); margin-top: 0.2rem; }
+.label-card .label-station-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px dashed var(--border); font-size: clamp(0.68rem, 4cqi, 0.75rem); color: var(--muted); }
+.label-card .label-footer { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: clamp(0.64rem, 3.8cqi, 0.7rem); color: var(--muted); margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px dashed var(--border); }
+.label-card .label-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+/* Side by side when there's room, stacked full-width when there isn't. */
+.label-card .label-actions button { flex: 1 1 9rem; white-space: normal; }
+
+/* Simulated printer output in the modal: wrap, never wider than the screen. */
+.modal pre { max-width: 100%; overflow-x: auto; overflow-wrap: anywhere; }
 
 /* Small windows / phones - tighten spacing and typography so pages don't
    feel like a squeezed-down desktop layout. */
