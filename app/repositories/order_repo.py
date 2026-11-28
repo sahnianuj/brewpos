@@ -1,4 +1,4 @@
-"""Reads/writes against the `operations` scope (orders, order_status_events).
+"""Reads/writes against the `pos` scope (orders, order_status_events).
 
 This is where the interesting N1QL lives - the espresso/warming station
 queues are a straight UNNEST over `orders.items`, which is the same shape
@@ -14,8 +14,8 @@ from app import db
 from app.config import get_settings
 
 BUCKET = get_settings().cb_bucket
-ORDERS = ("operations", "orders")
-EVENTS = ("operations", "order_status_events")
+ORDERS = ("pos", "orders")
+EVENTS = ("pos", "order_status_events")
 
 
 def order_key(store_id: str, date_str: str, seq: int) -> str:
@@ -57,7 +57,7 @@ def get_order_by_key(key: str) -> dict | None:
 def get_order_by_order_id(order_id: str) -> dict | None:
     statement = (
         f"SELECT META(o).id AS _key, o.* "
-        f"FROM `{BUCKET}`.`operations`.`orders` AS o "
+        f"FROM `{BUCKET}`.`pos`.`orders` AS o "
         "WHERE o.orderId = $orderId LIMIT 1"
     )
     rows = list(db.query(statement, orderId=order_id))
@@ -68,7 +68,7 @@ def list_station_queue(store_id: str, station: str) -> list[dict]:
     """One row per line item that's not yet READY, oldest order first."""
     statement = f"""
         SELECT o.orderId, o.storeId, o.customerId, o.createdAt, i.*
-        FROM `{BUCKET}`.`operations`.`orders` AS o
+        FROM `{BUCKET}`.`pos`.`orders` AS o
         UNNEST o.items AS i
         WHERE o.storeId = $storeId
           AND i.station = $station
@@ -81,7 +81,7 @@ def list_station_queue(store_id: str, station: str) -> list[dict]:
 
 def list_ready_for_pickup(store_id: str) -> list[dict]:
     statement = f"""
-        SELECT o.* FROM `{BUCKET}`.`operations`.`orders` AS o
+        SELECT o.* FROM `{BUCKET}`.`pos`.`orders` AS o
         WHERE o.storeId = $storeId AND o.orderStatus = "READY"
         ORDER BY o.readyAt
     """
@@ -90,7 +90,7 @@ def list_ready_for_pickup(store_id: str) -> list[dict]:
 
 def list_orders_for_store(store_id: str, limit: int = 100) -> list[dict]:
     statement = f"""
-        SELECT o.* FROM `{BUCKET}`.`operations`.`orders` AS o
+        SELECT o.* FROM `{BUCKET}`.`pos`.`orders` AS o
         WHERE o.storeId = $storeId
         ORDER BY o.createdAt DESC
         LIMIT $limit
@@ -100,7 +100,7 @@ def list_orders_for_store(store_id: str, limit: int = 100) -> list[dict]:
 
 def list_orders_for_customer(customer_id: str, limit: int = 25) -> list[dict]:
     statement = f"""
-        SELECT o.* FROM `{BUCKET}`.`operations`.`orders` AS o
+        SELECT o.* FROM `{BUCKET}`.`pos`.`orders` AS o
         WHERE o.customerId = $customerId
         ORDER BY o.createdAt DESC
         LIMIT $limit
@@ -114,7 +114,7 @@ def insert_event(key: str, event_doc: dict) -> None:
 
 def list_events_for_order(order_id: str) -> list[dict]:
     statement = f"""
-        SELECT e.* FROM `{BUCKET}`.`operations`.`order_status_events` AS e
+        SELECT e.* FROM `{BUCKET}`.`pos`.`order_status_events` AS e
         WHERE e.orderId = $orderId
         ORDER BY e.timestamp
     """

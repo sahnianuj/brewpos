@@ -1,5 +1,9 @@
 /**
- * App Services / Sync Gateway sync functions for the `brew` bucket.
+ * App Services / Sync Gateway sync functions for the `brew` bucket's single
+ * `pos` scope (all 8 collections - see docs/data-model.md's revision note
+ * for why this was collapsed from 4 scopes to 1; nothing below changed as
+ * part of that collapse, since access control was always collection-level,
+ * never scope-level).
  *
  * Capella App Services assigns access control at the COLLECTION level (not
  * one global function branching on a `type` field, which was the old
@@ -7,16 +11,16 @@
  * function meant to be pasted into that collection's
  * "Access Control and Data Validation" function in the App Services UI:
  *
- *   Database > <your app> > <scope> > <collection> > Access Control
+ *   Database > <your app> > pos > <collection> > Access Control
  *
  * All eight are included here as one file purely for convenience/review;
  * copy each `function(doc, oldDoc) { ... }` block into its matching
  * collection individually. See app-services-setup.md for the channel
- * design these rely on and how they map to the four scopes.
+ * design these rely on.
  */
 
 /* ---------------------------------------------------------------------
- * catalog.stores
+ * pos.stores
  * Store metadata - admin/manager-managed reference data.
  * ------------------------------------------------------------------- */
 function (doc, oldDoc) {
@@ -33,7 +37,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * catalog.menu_items
+ * pos.menu_items
  * Menu/recipe catalog - manager-managed, readable storewide and by the
  * public menu displayed in the mobile app.
  * ------------------------------------------------------------------- */
@@ -52,7 +56,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * catalog.modifiers
+ * pos.modifiers
  * Milk/syrup/topping/size pricing catalog - same access shape as
  * menu_items, kept as its own collection since it changes independently
  * (e.g. seasonal syrup pricing) from the menu itself.
@@ -71,7 +75,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * people.employees
+ * pos.employees
  * Staff roster + station assignment. Only managers/admins write it;
  * each partner's own record (plus their store's roster) is readable by
  * store staff so a KDS login screen can show "who's signed in".
@@ -96,7 +100,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * people.customers
+ * pos.customers
  * Loyalty profile - each customer can only sync their own document; the
  * app server (writing loyalty/points updates after an order) can write
  * any customer via the "app_server" role.
@@ -113,7 +117,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * operations.orders
+ * pos.orders
  * The core, highest-write-volume collection. Routes each order into the
  * store-wide channel plus the specific station channel(s) its line
  * items touch, and into the placing customer's personal channel.
@@ -149,7 +153,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * operations.order_status_events
+ * pos.order_status_events
  * Append-only audit trail. Never updated after creation (enforced
  * below), routed to the same store/station channels as the order it
  * belongs to so a KDS screen's "ticket history" can subscribe to it too.
@@ -175,7 +179,7 @@ function (doc, oldDoc) {
 }
 
 /* ---------------------------------------------------------------------
- * inventory.stock_levels
+ * pos.stock_levels
  * Per-store ingredient stock. Written by the app server on order
  * creation (decrement) and by managers on restock; readable storewide
  * so a manager dashboard can show low-stock warnings.

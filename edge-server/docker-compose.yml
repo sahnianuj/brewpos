@@ -1,0 +1,33 @@
+services:
+  edge-server:
+    image: couchbase/edge-server:latest
+    container_name: brewpos-edge-server
+    ports:
+      - "59840:59840"
+    volumes:
+      - ./etc:/opt/couchbase-edge-server/etc
+      - ./databases:/opt/couchbase-edge-server/var/databases
+    restart: unless-stopped
+
+  # CORS-only reverse proxy in front of edge-server (edge-demo-release React
+  # rewrite) - Edge Server itself can't be configured for CORS at all (see
+  # Caddyfile's header comment / edge-server/README.md), so browser clients
+  # (the React app) must go through this instead of hitting 59840 directly.
+  # No app logic here, just headers - see Caddyfile.
+  cors-proxy:
+    image: caddy:2
+    container_name: brewpos-edge-server-cors-proxy
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      # Persists Caddy's generated local CA/certs across restarts (`tls
+      # internal`) - without this, every restart mints a new CA, which
+      # would keep invalidating whatever trust the browser already has.
+      - caddy_data:/data
+    depends_on:
+      - edge-server
+    restart: unless-stopped
+
+volumes:
+  caddy_data:

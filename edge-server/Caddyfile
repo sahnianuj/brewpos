@@ -1,0 +1,72 @@
+# CORS-only reverse proxy in front of Edge Server (edge-demo-release React
+# rewrite). Edge Server itself sends no Access-Control-* headers and has no
+# CORS config key at all (confirmed hands-on against a live instance - see
+# edge-server/README.md's CORS section) - a browser fetch() straight to
+# port 59840 is blocked outright, auth notwithstanding. This proxy adds
+# zero application logic: it only injects CORS headers and answers OPTIONS
+# preflight, then forwards everything else (including the Authorization
+# header carrying the device's own Basic-auth credential) to Edge Server
+# untouched. The browser still authenticates as itself, same as if it were
+# hitting Edge Server directly - this sidecar is infrastructure, not a
+# backend.
+#
+# HTTPS with a locally-generated cert (`tls internal`), not plain HTTP -
+# this is what unlocks HTTP/2. Found the hard way (story 5/webapp testing,
+# 2026-08-26): every `useLiveQuery` holds an SSE connection open for as
+# long as its view is mounted, and browsers cap concurrent connections to
+# *6 total* per origin on HTTP/1.1 - with this demo's realistic usage
+# (several roles open as tabs in one browser, Label Station alone using 2
+# SSE connections), that ceiling was hit for real: reproduced live, writes
+# from the Register tab hung entirely once 6 tabs were open, queued behind
+# the other tabs' held-open streams. HTTP/2 multiplexes unlimited streams
+# over one TCP connection, so the ceiling stops applying - browsers only
+# negotiate HTTP/2 over TLS, never plain HTTP, which is the actual reason
+# this proxy needs a certificate at all (not for confidentiality - this is
+# still all localhost/LAN traffic).
+#
+# The browser won't trust this cert automatically. Either:
+#   - Chrome: visit chrome://flags/#allow-insecure-localhost, enable it,
+#     relaunch - trusts self-signed certs on localhost permanently. or
+#   - Click through the "not secure" warning each session (Advanced ->
+#     Proceed) - works, just re-prompts.
+# See edge-server/README.md's "CORS: Edge Server has none" section for the
+# full writeup and the curl commands used to confirm HTTP/2 negotiates.
+
+:8443 {
+	# `on_demand`, not a fixed hostname list - devices might reach this via
+	# `localhost`, `127.0.0.1`, or a real LAN IP (the onboarding screen
+	# accepts any host), and a bare `tls internal` with no `on_demand` only
+	# pre-provisions certs for names Caddy can determine from the site
+	# address itself (none, for a bare `:8443` block) - confirmed the hard
+	# way: without `on_demand`, every TLS handshake failed outright with a
+	# generic "internal error" alert before a certificate was ever
+	# presented. `on_demand` issues a cert for whatever host/IP is actually
+	# requested, the first time it's requested.
+	tls internal {
+		on_demand
+	}
+	# Static wildcard, not a reflected origin - safe here since the only
+	# credential in play is a Basic-auth Authorization header (device
+	# username/password), never a cookie, so this never needs
+	# Access-Control-Allow-Credentials or an origin-specific allow-list.
+	@options {
+		method OPTIONS
+	}
+	handle @options {
+		header {
+			Access-Control-Allow-Origin "*"
+			Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+			Access-Control-Allow-Headers "Authorization, Content-Type"
+			Access-Control-Max-Age "3600"
+		}
+		respond 204
+	}
+
+	header {
+		Access-Control-Allow-Origin "*"
+		Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+		Access-Control-Allow-Headers "Authorization, Content-Type"
+	}
+
+	reverse_proxy edge-server:59840
+}

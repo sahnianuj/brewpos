@@ -1,4 +1,4 @@
-"""Reads against the `people` scope (employees, customers)."""
+"""Reads against the `pos` scope (employees, customers)."""
 from __future__ import annotations
 
 from couchbase.exceptions import DocumentNotFoundException
@@ -11,7 +11,7 @@ BUCKET = get_settings().cb_bucket
 
 def get_customer(customer_id: str) -> dict | None:
     try:
-        result = db.collection("people", "customers").get(f"customer::{customer_id}")
+        result = db.collection("pos", "customers").get(f"customer::{customer_id}")
         return result.content_as[dict]
     except DocumentNotFoundException:
         return None
@@ -22,7 +22,7 @@ def list_customers() -> list[dict]:
     # (`_sync:local:checkpoint/...`, `_sync:syncInfo`), which otherwise
     # come back from an unfiltered SELECT * over the collection.
     rows = db.query(
-        f"SELECT c.* FROM `{BUCKET}`.`people`.`customers` AS c "
+        f"SELECT c.* FROM `{BUCKET}`.`pos`.`customers` AS c "
         'WHERE c.type = "customer" ORDER BY c.displayName'
     )
     return list(rows)
@@ -30,7 +30,7 @@ def list_customers() -> list[dict]:
 
 def get_employee(employee_id: str) -> dict | None:
     try:
-        result = db.collection("people", "employees").get(f"employee::{employee_id}")
+        result = db.collection("pos", "employees").get(f"employee::{employee_id}")
         return result.content_as[dict]
     except DocumentNotFoundException:
         return None
@@ -38,7 +38,7 @@ def get_employee(employee_id: str) -> dict | None:
 
 def list_employees(store_id: str) -> list[dict]:
     rows = db.query(
-        f"SELECT e.* FROM `{BUCKET}`.`people`.`employees` AS e "
+        f"SELECT e.* FROM `{BUCKET}`.`pos`.`employees` AS e "
         'WHERE e.type = "employee" AND e.storeId = $storeId '
         "ORDER BY e.`role`, e.displayName",
         storeId=store_id,

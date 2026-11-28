@@ -42,7 +42,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = PROJECT_ROOT / ".env"
 
 # Fields that hold secrets - masked when printing a settings summary.
-_SECRET_FIELDS = {"cb_password", "app_services_password", "app_services_admin_password"}
+_SECRET_FIELDS = {"cb_password", "app_services_password", "app_services_admin_password", "edge_server_upstream_password"}
 
 
 class Settings(BaseSettings):
@@ -90,6 +90,16 @@ class Settings(BaseSettings):
     # credential automatically.
     app_services_admin_username: Optional[str] = None
     app_services_admin_password: Optional[str] = None
+
+    # Edge Server's own upstream credential (edge-demo-release story 3) -
+    # what Edge Server itself authenticates to the `operations` App
+    # Endpoint as, per docs/edge-server-design.md §2's "one credential per
+    # store" model. Deliberately a distinct App User from
+    # app_services_username above (that's the browser's shared demo
+    # credential; this is the store's own Edge Server identity) - see
+    # scripts/create_edge_server_upstream_user.py.
+    edge_server_upstream_username: Optional[str] = None
+    edge_server_upstream_password: Optional[str] = None
 
     @property
     def app_services_configured(self) -> bool:

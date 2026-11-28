@@ -44,36 +44,38 @@ from couchbase.subdocument import get as sd_get
 from app import db
 from app.config import get_settings
 
-MARKER = "__synccheck__"
+# Must NOT start with "_": App Services treats underscore-prefixed IDs as
+# reserved and never imports them, which made every check here fail falsely.
+MARKER = "synccheck"
 
 # (scope, collection, doc body satisfying that collection's sync function's
 # required-field checks, expected primary channel)
 CHECKS = [
-    ("catalog", "stores", {"storeId": MARKER, "name": "Sync Check Store"}, f"store-{MARKER}"),
-    ("catalog", "menu_items", {"itemId": MARKER, "name": "Sync Check Item", "station": "ESPRESSO_BAR"}, "public-menu"),
-    ("catalog", "modifiers", {"modifierId": MARKER, "modifierType": "SIZE"}, "public-menu"),
-    ("people", "employees", {"employeeId": MARKER, "storeId": MARKER, "role": "BARISTA"}, f"store-{MARKER}-staff"),
-    ("people", "customers", {"customerId": MARKER}, f"user-{MARKER}"),
+    ("pos", "stores", {"storeId": MARKER, "name": "Sync Check Store"}, f"store-{MARKER}"),
+    ("pos", "menu_items", {"itemId": MARKER, "name": "Sync Check Item", "station": "ESPRESSO_BAR"}, "public-menu"),
+    ("pos", "modifiers", {"modifierId": MARKER, "modifierType": "SIZE"}, "public-menu"),
+    ("pos", "employees", {"employeeId": MARKER, "storeId": MARKER, "role": "BARISTA"}, f"store-{MARKER}-staff"),
+    ("pos", "customers", {"customerId": MARKER}, f"user-{MARKER}"),
     (
-        "operations",
+        "pos",
         "orders",
         {"storeId": MARKER, "orderStatus": "PAID", "items": [{"station": "ESPRESSO_BAR"}]},
         f"store-{MARKER}",
     ),
     (
-        "operations",
+        "pos",
         "order_status_events",
         {"orderId": MARKER, "storeId": MARKER, "toStatus": "PAID"},
         f"store-{MARKER}",
     ),
-    ("inventory", "stock_levels", {"storeId": MARKER, "ingredientId": MARKER}, f"store-{MARKER}"),
+    ("pos", "stock_levels", {"storeId": MARKER, "ingredientId": MARKER}, f"store-{MARKER}"),
 ]
 
 IMPORT_WAIT_SECONDS = 5
 IMPORT_WAIT_RETRIES = 12
 
 
-def check_one(scope: str, coll_name: str, body: dict, expected_channel: str) -> None:
+def check_one(scope: str, coll_name: str, body: dict, expected_channel: str) -> bool:
     key = f"{MARKER}-{coll_name}"
     coll = db.collection(scope, coll_name)
 
@@ -117,6 +119,7 @@ def check_one(scope: str, coll_name: str, body: dict, expected_channel: str) -> 
         coll.remove(key)
     except DocumentNotFoundException:
         pass
+    return bool(channels) and expected_channel in channels
 
 
 def main() -> None:
@@ -144,9 +147,12 @@ def main() -> None:
         f"then polling (up to {IMPORT_WAIT_SECONDS * IMPORT_WAIT_RETRIES}s each) for App "
         "Services to import them...\n"
     )
-    for scope, coll_name, body, expected_channel in checks:
-        check_one(scope, coll_name, body, expected_channel)
+    failed = [coll_name for scope, coll_name, body, expected_channel in checks
+              if not check_one(scope, coll_name, body, expected_channel)]
     print("\nDone. Throwaway documents were cleaned up (removed) either way.")
+    if failed:
+        # Non-zero so `make sync` stops here instead of looking successful.
+        raise SystemExit(f"{len(failed)}/{len(checks)} collection(s) failed: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

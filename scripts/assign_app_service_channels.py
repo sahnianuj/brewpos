@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Creates/updates the demo App User on all 4 App Endpoints (catalog, people,
-operations, inventory) with exactly the channels each one needs - the
-scripted equivalent of the manual Security > App Users walkthrough in
-sync-gateway/app-services-setup.md §3, so you don't have to click through
-4 forms and copy channel names by hand.
+Creates/updates the demo App User on the single `pos` App Endpoint (all 8
+collections now live in one scope - see app/db.py's module docstring for
+why this was collapsed from 4 scopes/4 endpoints) with exactly the channels
+it needs - the scripted equivalent of the manual Security > App Users
+walkthrough in sync-gateway/app-services-setup.md §3.
 
 Channels are computed FROM the actual seeded data (data/samples/*.json),
 not hardcoded - add a store or customer to the sample data and re-run this
@@ -49,14 +49,13 @@ from app.config import get_settings
 
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "data" / "samples"
 
-# scope -> collections in it (must match app/static/js/cbl/client.js's
-# COLLECTIONS and the App Endpoints created per sync-gateway/app-services-setup.md §2)
-SCOPES = {
-    "catalog": ["stores", "menu_items", "modifiers"],
-    "people": ["employees", "customers"],
-    "operations": ["orders", "order_status_events"],
-    "inventory": ["stock_levels"],
-}
+# Single scope's collections (must match app/db.py's SCOPES and the one
+# App Endpoint created per sync-gateway/app-services-setup.md §2)
+SCOPE = "pos"
+COLLECTIONS = [
+    "stores", "menu_items", "modifiers", "employees", "customers",
+    "orders", "order_status_events", "stock_levels",
+]
 
 
 def load(name: str) -> list[dict]:
@@ -66,9 +65,9 @@ def load(name: str) -> list[dict]:
     return json.loads(path.read_text())
 
 
-def compute_channels() -> dict[str, dict[str, list[str]]]:
-    """Returns {scope: {collection: [channels]}} computed from seeded data -
-    the exact per-collection breakdown documented in app-services-setup.md §3,
+def compute_channels() -> dict[str, list[str]]:
+    """Returns {collection: [channels]} computed from seeded data - the
+    exact per-collection breakdown documented in app-services-setup.md §3,
     derived instead of hand-copied so it can't drift out of sync."""
     stores = load("stores")
     customers = load("customers")
@@ -89,24 +88,17 @@ def compute_channels() -> dict[str, dict[str, list[str]]]:
     store_channels = sorted({f"store-{sid}" for sid in store_ids})
     espresso_channels = sorted({f"store-{sid}-espresso" for sid in store_ids})
     warming_channels = sorted({f"store-{sid}-warming" for sid in store_ids})
+    order_channels = sorted(set(store_channels) | set(espresso_channels) | set(warming_channels) | set(customer_channels))
 
     return {
-        "catalog": {
-            "stores": store_channels,
-            "menu_items": ["public-menu"],
-            "modifiers": ["public-menu"],
-        },
-        "people": {
-            "employees": sorted(set(staff_channels) | station_channels),
-            "customers": customer_channels,
-        },
-        "operations": {
-            "orders": sorted(set(store_channels) | set(espresso_channels) | set(warming_channels) | set(customer_channels)),
-            "order_status_events": sorted(set(store_channels) | set(espresso_channels) | set(warming_channels) | set(customer_channels)),
-        },
-        "inventory": {
-            "stock_levels": store_channels,
-        },
+        "stores": store_channels,
+        "menu_items": ["public-menu"],
+        "modifiers": ["public-menu"],
+        "employees": sorted(set(staff_channels) | station_channels),
+        "customers": customer_channels,
+        "orders": order_channels,
+        "order_status_events": order_channels,
+        "stock_levels": store_channels,
     }
 
 
@@ -193,17 +185,13 @@ def main() -> None:
     admin_username = args.admin_username or settings.effective_admin_username
     admin_password = args.admin_password or settings.effective_admin_password
 
-    channels = compute_channels()
+    channels_by_collection = compute_channels()
+    admin_url = admin_url_for_scope(settings.app_services_base_url, SCOPE)
 
-    print(f"Assigning channels to App User '{username}' on 4 App Endpoints:\n")
-    for scope, collections in SCOPES.items():
-        channels_by_collection = channels[scope]
-        admin_url = admin_url_for_scope(settings.app_services_base_url, scope)
-        print(f"{scope}:")
-        for collection in collections:
-            print(f"  {collection}: {channels_by_collection[collection]}")
-        put_user(admin_url, username, password, channels_by_collection, admin_username, admin_password, args.dry_run)
-        print()
+    print(f"Assigning channels to App User '{username}' on the '{SCOPE}' App Endpoint:\n")
+    for collection in COLLECTIONS:
+        print(f"  {collection}: {channels_by_collection[collection]}")
+    put_user(admin_url, username, password, channels_by_collection, admin_username, admin_password, args.dry_run)
 
     if args.dry_run:
         print("Dry run only - nothing was sent. Re-run without --dry-run to apply.")
