@@ -14,10 +14,21 @@ export default function Onboarding({ onDone }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState(ROLE_ENTRIES[0][0]);
+  const [bridgeUrl, setBridgeUrl] = useState("http://localhost:8600");
   const [error, setError] = useState("");
+  const isBridge = Boolean(ROLES[role]?.bridge);
 
   function submit(e) {
     e.preventDefault();
+    if (isBridge) {
+      if (!bridgeUrl) {
+        setError("The HQ bridge URL is required.");
+        return;
+      }
+      saveConfig({ role, bridgeUrl: bridgeUrl.replace(/\/+$/, "") });
+      onDone();
+      return;
+    }
     if (!host || !port || !username || !password) {
       setError("All fields are required.");
       return;
@@ -49,6 +60,24 @@ export default function Onboarding({ onDone }) {
         </p>
         <form onSubmit={submit}>
           <div className="form-row">
+            <label htmlFor="role">Role</label>
+            <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>
+              {ROLE_ENTRIES.map(([key, r]) => (
+                <option key={key} value={key}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {isBridge ? (
+            <div className="form-row">
+              <label htmlFor="bridgeUrl">HQ bridge URL</label>
+              <input id="bridgeUrl" value={bridgeUrl} onChange={(e) => setBridgeUrl(e.target.value)} />
+              <span className="muted">Head office reads Confluent Cloud through the HQ bridge (make hq), not Edge Server.</span>
+            </div>
+          ) : (
+            <>
+          <div className="form-row">
             <label htmlFor="host">Edge Server host</label>
             <input id="host" value={host} onChange={(e) => setHost(e.target.value)} />
           </div>
@@ -74,16 +103,8 @@ export default function Onboarding({ onDone }) {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <div className="form-row">
-            <label htmlFor="role">Role</label>
-            <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>
-              {ROLE_ENTRIES.map(([key, r]) => (
-                <option key={key} value={key}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
+            </>
+          )}
           {error && <p className="field-error">{error}</p>}
           <button type="submit" style={{ width: "100%" }}>
             Connect

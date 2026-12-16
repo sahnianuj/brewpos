@@ -25,6 +25,10 @@ export const ROLES = {
   pickup: { label: "Pickup Board", defaultRoute: "/pickup" },
   manager: { label: "Manager Dashboard", defaultRoute: "/manager" },
   label: { label: "Label Station", defaultRoute: "/label" },
+  // Act 2 (Confluent): head office, not a store device. It never talks to
+  // Edge Server - it reads Confluent Cloud through the HQ bridge (hq/bridge.py),
+  // so onboarding asks only for the bridge URL.
+  hq: { label: "Head Office", defaultRoute: "/hq", bridge: true },
 };
 
 export function getConfig() {
@@ -47,5 +51,6 @@ export function clearConfig() {
 
 export function isConfigured() {
   const c = getConfig();
+  if (c && ROLES[c.role]?.bridge) return Boolean(c.bridgeUrl);
   return Boolean(c && c.host && c.port && c.username && c.password && c.role);
 }

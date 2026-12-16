@@ -65,3 +65,9 @@ pitch/out/
 **/*.tfstate
 **/*.tfstate.*
 .terraform.tfstate.lock.info
+
+# Tool binaries downloaded by scripts (e.g. the Confluent CLI from `make confluent-key`).
+.tools/
+
+# HQ bridge log, written by `make hq` (scripts/hq_start.py).
+hq/*.log

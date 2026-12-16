@@ -10,6 +10,7 @@ import Kds from "./views/Kds.jsx";
 import Pickup from "./views/Pickup.jsx";
 import Manager from "./views/Manager.jsx";
 import Label from "./views/Label.jsx";
+import HeadOffice from "./views/HeadOffice.jsx";
 
 const VIEWS = {
   register: Register,
@@ -18,6 +19,7 @@ const VIEWS = {
   pickup: Pickup,
   manager: Manager,
   label: Label,
+  hq: HeadOffice,
 };
 
 export default function App() {
@@ -38,8 +40,10 @@ export default function App() {
 
   return (
     <>
-      <header className="topbar">
-        <span className="brand">☕ Brew POS - {roleInfo.label}</span>
+      <header className={roleInfo.bridge ? "topbar topbar-hq" : "topbar"}>
+        <span className="brand">
+          {roleInfo.bridge ? "Head office · Confluent Cloud" : `☕ Brew POS - ${roleInfo.label}`}
+        </span>
         <nav>
           <a
             href="#"
@@ -52,7 +56,7 @@ export default function App() {
           </a>
         </nav>
       </header>
-      <main className="page">
+      <main className={roleInfo.bridge ? "page page-hq" : "page"}>
         <View />
       </main>
     </>

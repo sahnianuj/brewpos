@@ -315,3 +315,66 @@ th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size
   .modal { padding: 1rem; }
   .stat-tile .value { font-size: 1.35rem; }
 }
+
+/* ── Head Office (Act 2, Confluent): one 1440×900 screen, readable from 2 m. ── */
+.topbar-hq { background: #0f62fe; }
+.page-hq { max-width: 1440px; padding: 0.6rem 1.25rem; }
+.hq {
+  --ibm-blue: #0f62fe;
+  --hq-red: #da1e28;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    "strip strip"
+    "stores alerts"
+    "chart chart"
+    "orders finance";
+  gap: 0.75rem;
+  font-size: 15px;
+}
+.hq > .sync-banner { grid-column: 1 / -1; }
+.hq-strip { grid-area: strip; margin-bottom: -0.4rem; display: flex; justify-content: flex-end; gap: 1.25rem; font-size: 14px; color: var(--muted); }
+.hq-dot.ok { color: #24a148; }
+.hq-dot.bad { color: var(--hq-red); }
+.hq-panel { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.65rem 1rem; min-width: 0; }
+.hq-panel h2 { margin: 0 0 0.6rem; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ibm-blue); }
+.hq-stores { grid-area: stores; }
+.hq-alerts { grid-area: alerts; }
+.hq-chart { grid-area: chart; }
+.hq-orders { grid-area: orders; }
+.hq-finance { grid-area: finance; }
+.hq-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+.hq-tile { border-radius: var(--radius); padding: 0.75rem 0.9rem; border: 2px solid; font-size: 16px; line-height: 1.45; }
+.hq-tile.live { border-color: var(--ibm-blue); background: #edf5ff; }
+.hq-tile.quiet { border-color: var(--hq-red); background: #fff1f1; }
+.hq-tile-name { font-weight: 700; font-size: 18px; }
+.hq-tile-status { font-size: 22px; font-weight: 800; }
+.hq-tile.live .hq-tile-status { color: var(--ibm-blue); }
+.hq-tile.quiet .hq-tile-status { color: var(--hq-red); }
+.hq-tile-since { font-size: 16px; font-weight: 600; }
+.hq-alert-list, .hq-order-list { list-style: none; margin: 0; padding: 0; }
+.hq-alerts .hq-alert-list { max-height: 150px; overflow-y: auto; }
+.hq-alert-list li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.4rem 0; border-bottom: 1px solid var(--border); font-size: 18px; }
+.hq-alert-list li.quiet strong { color: var(--hq-red); }
+.hq-alert-list li.back strong { color: var(--ibm-blue); }
+.hq-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.hq-chart-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.hq-chart-head h2 { margin: 0; margin-right: auto; }
+.hq-toggle { display: inline-flex; border: 1px solid var(--ibm-blue); border-radius: 999px; overflow: hidden; }
+.hq-toggle button { background: white; color: var(--ibm-blue); border: 0; border-radius: 0; padding: 0.3rem 0.9rem; font-size: 14px; cursor: pointer; }
+.hq-toggle button.on { background: var(--ibm-blue); color: white; }
+.hq-svg { width: 100%; height: auto; display: block; }
+.hq-bar { fill: var(--ibm-blue); }
+.hq-band { fill: #ffd7d9; }
+.hq-grid { stroke: #e0e0e0; stroke-width: 1; }
+.hq-axis { font-size: 11px; fill: var(--muted); }
+.hq-note { font-size: 14px; margin: 0.4rem 0 0; }
+.hq-order-list li { padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+.hq-order-row { display: flex; gap: 0.75rem; align-items: baseline; font-size: 14px; }
+.hq-order-id { font-family: ui-monospace, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.hq-late { color: var(--hq-red); font-size: 14px; font-weight: 600; padding-left: 5.5rem; }
+.hq-finance button { background: var(--ibm-blue); }
+.hq-finance button.secondary { background: white; color: var(--ibm-blue); border: 1px solid var(--ibm-blue); }
+.hq-table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.hq-table th, .hq-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); }
+.hq-table th { font-size: 14px; color: var(--muted); font-weight: 600; }

@@ -11,11 +11,11 @@ INDEX_WAIT ?= 20
 EDGE_COMPOSE := docker compose -f edge-server/docker-compose.yml
 
 .DEFAULT_GOAL := help
-.PHONY: help venv install test setup seed orders bootstrap sync-deploy sync images edge-pull edge-config edge-up edge-down edge-logs offline online dev pitch-video pitch-stills media-infra publish-pitch clean
+.PHONY: help venv install test setup seed orders bootstrap sync-deploy sync images edge-pull edge-config edge-up edge-down edge-logs offline online dev pitch-video pitch-stills media-infra publish-pitch confluent-key confluent-check confluent-cost confluent-tail capella-connector-access flink-up flink-down flink-sql flink-status finance hq hq-logs hq-destroy demo-preflight outage-csv demo-down demo-up confluent-plan confluent-up confluent-down confluent-deploy confluent-destroy clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
 
 $(PYTHON):
 	python3 -m venv $(VENV)
@@ -122,6 +122,86 @@ media-infra: ## Create the S3 bucket + CloudFront distribution that host the pit
 
 publish-pitch: ## Upload the rendered pitch and its watch page to S3/CloudFront; prints the link to share
 	python3 scripts/publish_pitch.py
+
+# ---- Confluent Cloud, Act 2 (infra/confluent, docs/stories/confluent) -------------------------------------
+# From nothing: `make confluent-deploy` (one command; runs confluent-key itself if .env has no working Cloud key).
+# To delete it all, cluster and hand-made leftovers included: `make confluent-destroy`.
+
+confluent-deploy: .env ## Confluent Cloud: build EVERYTHING fresh, no prompts (env, cluster, keys, connector, Flink, Tableflow) and update .env
+	python3 scripts/confluent.py deploy
+
+confluent-destroy: .env ## Confluent Cloud: delete EVERYTHING in the org (cluster, env, pools, keys, service accounts) but the Cloud key; asks first (YES=1 skips)
+	python3 scripts/confluent.py destroy $(if $(YES),--yes)
+
+confluent-key: .env ## Confluent Cloud: browser login, create a Cloud API key you own, write it to .env (installs the CLI if needed)
+	python3 scripts/confluent.py key
+
+confluent-check: .env ## Confluent Cloud: test the API key, list environments/clusters/Schema Registry/Flink pools
+	python3 scripts/confluent.py check
+
+confluent-cost: .env ## Confluent Cloud: daily cost per resource for the last 7 days, and the trial credit applied
+	python3 scripts/confluent.py cost
+
+capella-connector-access: .env ## Story 2: allow Confluent's connector IPs in Capella + create the read-only kafka-connector user (CAPELLA_API_KEY, else prints UI steps)
+	$(PYTHON) scripts/capella_connector_access.py
+
+TOPIC ?= orders.raw
+FROM  ?= latest
+confluent-tail: .env ## Confluent Cloud: watch a topic read-only, e.g. make confluent-tail TOPIC=orders FROM=beginning
+	$(PYTHON) scripts/confluent_tail.py --topic $(TOPIC) --from $(FROM) $(if $(FULL),--full)
+
+ROWS ?= 20
+flink-up: ## Flink: apply flink/$(FILE).sql (tables, then long-running INSERTs), e.g. make flink-up FILE=03-orders
+	python3 scripts/flink.py up $(FILE)
+
+flink-down: ## Flink: stop and delete the statements in flink/$(FILE).sql (tables and topics stay)
+	python3 scripts/flink.py down $(FILE)
+
+flink-sql: ## Flink: run a one-off query, e.g. make flink-sql SQL="SELECT * FROM orders LIMIT 5"
+	python3 scripts/flink.py $(if $(SNAPSHOT),snapshot,sql) "$$SQL" $(ROWS)
+
+flink-status: ## Flink: list every statement with its phase
+	python3 scripts/flink.py status
+
+finance: ## Story 6: finance's sales per store from the orders Iceberg table (DuckDB + Tableflow); DAY=, or OUTAGE="start,end" STORE=
+	$(PYTHON) scripts/finance_query.py $(if $(DAY),--day $(DAY)) $(if $(OUTAGE),--outage "$(OUTAGE)" --store $(or $(STORE),10492))
+
+hq: .env ## Story 7: start the HQ bridge on :8600 + store 20873's order traffic in the background, print OK for each
+	@$(PYTHON) scripts/hq_start.py
+
+hq-logs: ## Story 7: follow the HQ bridge's log (hq/bridge.log); Ctrl-C stops following, not the bridge
+	tail -f hq/bridge.log
+
+hq-destroy: ## Story 7: stop what make hq started (bridge + 20873 traffic), e.g. after confluent-deploy or before confluent-destroy
+	python3 scripts/hq_destroy.py
+
+demo-preflight: .env ## Story 9: check the whole demo pipeline (Edge Server, connector, Flink, HQ bridge, 20873 traffic, Tableflow)
+	$(PYTHON) scripts/demo_preflight.py
+
+outage-csv: ## Stories 4+9: export orders per minute, made vs arrived, for the slide 20 chart (needs make hq; STORE=10492)
+	python3 scripts/outage_csv.py $(or $(STORE),10492)
+
+demo-down: .env ## Story 9: stop everything that bills except the cluster: Flink statements first (they run as brewpos-flink), then confluent-down
+	python3 scripts/flink.py down 05-store-alerts
+	python3 scripts/flink.py down 04b-window-comparison
+	python3 scripts/flink.py down 04-sales-per-minute
+	python3 scripts/flink.py down 03-orders
+	python3 scripts/confluent.py down
+
+demo-up: .env ## Story 9: bring the whole Act 2 pipeline back (confluent-up, then the Flink statements for stories 3-5); time it
+	python3 scripts/confluent.py up
+	python3 scripts/flink.py up 03-orders
+	python3 scripts/flink.py up 04-sales-per-minute
+	python3 scripts/flink.py up 05-store-alerts
+
+confluent-plan: .env ## Confluent Cloud: show what Terraform would change (env, cluster, Flink pool, service accounts, access, keys, ...)
+	python3 scripts/confluent.py plan
+
+confluent-up: .env ## Confluent Cloud: create it all with Terraform and write the new keys into .env
+	python3 scripts/confluent.py up
+
+confluent-down: .env ## Confluent Cloud: destroy what confluent-up made except the environment and cluster (confluent-destroy deletes those)
+	python3 scripts/confluent.py down
 
 clean: ## Remove the virtualenvs (.venv, .venv-images, .venv-pitch)
 	rm -rf $(VENV) .venv-images .venv-pitch
