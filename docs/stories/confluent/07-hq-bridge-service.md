@@ -43,7 +43,7 @@ Behaviour:
 | Snapshot for story 8 | Also returns all of today's sales rows (the store tiles' totals) and `arrivals`: orders per store per minute of first arrival (the "when arrived" chart). | The page needs both without another endpoint. |
 | `health` | Every 5 s: consumer lag per topic, orders per minute (by Kafka arrival), and partitions assigned. | |
 | Finance | `POST /hq/finance/query` with `{"query":"today","day":...}` or `{"query":"outage","store":...,"start":...,"end":...}`. It calls story 6's `run_query()`. | One copy of the SQL. |
-| CORS | `http://localhost:5173` and `http://127.0.0.1:5173` (Vite's dev server) only. Any other origin gets 400. | |
+| CORS | `http://localhost:6173` and `http://127.0.0.1:6173` (Vite's dev server) only. Any other origin gets 400. | |
 
 ## Measured (2026-12-15)
 - **Stream latency:** order events reach `curl -N /hq/stream` a median **1.2 s** after the change landed in `orders.raw` (9 orders, range 0.10–4.7 s). A plain consumer on `orders` sees the same spread, so the bridge adds only hundredths of a second. The spread is Flink's output timing.

@@ -34,7 +34,7 @@ what unlocks HTTP/2, which removes that ceiling).
 
 ```bash
 npm install     # first time only
-npm run dev     # http://localhost:5173
+npm run dev     # http://localhost:6173
 ```
 
 Other scripts: `npm run build` (production build to `dist/`), `npm run
@@ -128,7 +128,7 @@ src/
   this app - stale module state after an edit that should have taken
   effect. If something looks wrong after a code change and you're sure
   the fix is right, do a hard restart (`Ctrl+C`, or
-  `lsof -ti:5173 | xargs kill`, then `npm run dev` again) before assuming
+  `lsof -ti:6173 | xargs kill`, then `npm run dev` again) before assuming
   the code is broken.
 - **This Edge Server instance is scoped to store `10492` only** - there's
   no store-switcher in Register because switching stores wouldn't

@@ -43,7 +43,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from confluent import read_env  # noqa: E402
 
 TOPICS = ["orders", "sales_per_store_minute", "store_alerts"]
-WEBAPP_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+# The chain's real stores. store_alerts is keyed on a heartbeat's `source`, so any stray source (a test doc, a typo)
+# would otherwise become a Head Office tile, and come back on every restart since the topic is read from the start.
+STORES = {s["storeId"] for s in json.loads((ROOT / "data" / "samples" / "stores.json").read_text())}
+WEBAPP_ORIGINS = ["http://localhost:6173", "http://127.0.0.1:6173"]
 RECENT_ORDERS = 50
 
 
@@ -229,6 +232,8 @@ class Bridge:
             if ev:
                 self.broadcast("order", ev)
             return
+        if value is not None and value.get("store_id") not in STORES:
+            return                                          # not one of the chain's stores, see STORES
         if value is not None:
             key = ((value["store_id"], value["minute"]) if topic == "sales_per_store_minute"
                    else (value["store_id"], value["kind"], value["last_order_at"]))

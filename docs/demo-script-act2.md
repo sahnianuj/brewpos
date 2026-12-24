@@ -19,32 +19,39 @@ Each browser tab keeps its own role (sessionStorage). Open a **new** tab for eac
 | When | Do |
 |---|---|
 | Evening before | `make demo-up` if Act 2 was torn down. Time it (story 9). |
-| 1 hour before | Start: `make dev` (Edge Server + web app), `make hq` (bridge), and store 20873's traffic: `.venv/bin/python scripts/simulate_traffic.py --store 20873 --interval 5 --auto-advance`. Then run `make demo-preflight` until it says **READY**. |
+| 1 hour before | Start: `make dev` (Edge Server + web app), `make hq` (bridge, store 20873's traffic, heartbeats). Then run `make demo-preflight` until it says **READY**. |
 | 1 hour before | Capella awake? Laptop IP in Capella's allowlist (new network)? Recording open in a tab. Phone hotspot ready. |
-| 5 minutes before | `make demo-preflight` once more. Head Office shows both stores **LIVE**, and the finance panel's "Run query" works. |
+| 5 minutes before | `make demo-preflight` once more. Head Office shows both stores **LIVE**, `hq/heartbeat.log` shows no `DOWN` line, and the finance panel's "Run query" works. |
 
-Store 20873's simulator must keep running for the whole demo. It's the "rest of the chain", and its traffic keeps Flink's clock moving, which the QUIET alert needs (story 5).
+`make hq` also starts the **sync heartbeats** (`scripts/store_heartbeat.py`), and they must keep running for the whole demo. LIVE / QUIET comes from them, not from orders: every 5 s each store's heartbeat doc goes through its own sync path (10492: Edge Server → App Services; 20873: the App Endpoint's REST API) into Capella and on to `orders.raw`. A third "clock" heartbeat goes straight to Capella, so Flink's clock keeps moving even when both stores are silent (story 5).
 
-## Moment 1: the store goes quiet (Act 1's link cut, seen from head office)
+## Moment 1: the sync link goes down (Act 1's link cut, seen from head office)
 
-**Do:** in Act 1, pause the App Endpoint in Capella and keep taking Register orders in store 10492 (at least 3 over the next few minutes).
+**Do:** in Act 1, pause the App Endpoint in Capella and keep taking Register orders in store 10492 (at least 3 over the next couple of minutes).
 
-**Show:** after about **[N] min** with no orders reaching Confluent from 10492, the Head Office tile turns **⚠ QUIET** and the alert appears: "10492 QUIET · no orders since 07:59". 20873 stays **● LIVE**.
+**Show:** about **35 s** after the pause, **both** Head Office tiles turn **⚠ QUIET** and the alerts appear: "10492 QUIET · no sync since 07:59:12" and the same for 20873. The tile counts up the seconds since. 20873's **sales stop** too: it has no Edge Server, and its register writes every order through the App Endpoint, so while it's paused 20873 can't take orders (`hq/traffic.log` shows `DOWN ... orders not taken`). (`make offline` instead cuts only Edge Server's link: then only 10492 goes QUIET, and 20873 keeps selling.)
 
 **Say:**
-- *Business leader:* "Head office knows within [N] minutes that Market St has gone quiet: not tomorrow, when someone reads a report. And it's one store: Pike & 4th is still selling."
-- *Technology leader:* "That's Flink SQL on Confluent Cloud: a session window per store over the order stream. No custom service, no polling the store."
+- *Business leader:* "Head office knows within half a minute that its stores have lost their sync link: not tomorrow, when someone reads a report. Market St keeps serving customers on its own, as you just saw. The other store has no Edge Server: it's stopped selling."
+- *Technology leader:* "Every store's sync path carries a heartbeat into the same change stream as the orders. Flink SQL on Confluent Cloud runs a session window per store over it: no heartbeat for 30 seconds closes the window and raises the alert. No custom service, no polling the stores."
 
 ## Moment 2: the link comes back, and every order counts in the minute it was made
 
-**Do:** resume the App Endpoint in Capella, then run `make online` so Edge Server reconnects at once instead of waiting out its retry backoff (up to 5 minutes).
+**Do:** resume the App Endpoint in Capella. Nothing else: Capella takes 1½–2 minutes to bring it back, and the moment it answers, the heartbeat writer restarts Edge Server's replication (`KICK` in `hq/heartbeat.log`), so 10492 doesn't sit out Edge Server's retry backoff (up to 5 minutes). If 10492 stays QUIET while 20873 is LIVE, run `make online`, which does the same restart by hand.
 
 **Show:**
-1. Within seconds the tile goes back to **● LIVE**, and the alert reads "BACK · off [x] min · [k] orders caught up".
+1. Within seconds of each store's link returning, its tile goes back to **● LIVE** (both within about 10 s of the App Endpoint answering; the card flips 2–6 s after the store's orders show), and the alert reads "BACK · off [x] min · [k] orders caught up" (20873: **0 orders**: with no Edge Server it couldn't sell during the outage, so there's nothing to catch up. 10492 brings back every order it took offline: that's the difference Edge Server makes).
 2. **Live orders:** the outage orders appear with "⟲ arrived [x] min late (outage)".
 3. **Sales per minute (store 10492):** flip the toggle.
    - **When arrived:** a gap during the outage, then a spike when the store reconnects. This is what a naive dashboard shows.
    - **When made:** steady bars, with the outage orders back in the minutes they were made. The outage is shaded.
+4. **The Flink query behind it** (it's on the deck's demo slide): in the Confluent Cloud Flink SQL workspace, the query was started *before* the link cut, and the outage minutes now fill in:
+   ```sql
+   SELECT `minute`, orders, revenue
+   FROM `sales_per_store_minute`
+   WHERE store_id = '10492';
+   ```
+   Paste-ready, with notes and the alerts query: [flink/demo-queries.sql](../flink/demo-queries.sql). Stop it (■) after the demo.
 
 **Say:**
 - *Business leader:* "Nothing was lost, and nothing is double-counted. The orders taken during the outage are counted in the minute the customer paid, not when the cable was fixed."
@@ -67,7 +74,8 @@ If the outage orders aren't in the Iceberg table yet when you click, say exactly
 | Symptom | Recovery |
 |---|---|
 | Head Office says "bridge disconnected" | Restart `make hq`. It rebuilds the same state from today in about 3 s, and the page reconnects on its own. |
-| No QUIET alert | Check the 20873 simulator is running: without traffic, Flink's clock doesn't move. Keep talking; it fires once traffic flows. |
+| No QUIET alert | Check the heartbeats are running (`pgrep -f store_heartbeat`, `hq/heartbeat.log`): the clock heartbeat moves Flink's clock. `make hq` restarts them. |
+| A tile goes QUIET without a link cut | `hq/heartbeat.log` shows which path is `DOWN` (Edge Server stopped? Laptop IP not in the App Endpoint's allowlist?). |
 | Outage orders don't arrive after Resume | Run `make online` (Edge Server backoff). |
 | Anything else | Play the recording (fallback), from the tab opened before the panel. |
 

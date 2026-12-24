@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-Start Act 2's background processes, print OK for each and return (`make hq-destroy` stops both):
+Start Act 2's background processes, print OK for each and return (`make hq-destroy` stops all three):
 
   1. the HQ bridge (hq/bridge.py) on :8600: OK once it is consuming its topics. Log: hq/bridge.log (`make hq-logs`).
-  2. store 20873's order simulator (scripts/simulate_traffic.py, an order every 5 s straight into Capella): the
-     steady traffic the demo needs, so a quiet 10492 can be detected. Log: hq/traffic.log.
+  2. store 20873's order simulator (scripts/simulate_traffic.py --via-app-services, an order every 5 s through the
+     App Endpoint's REST API, so pausing the App Endpoint stops its sales too): the steady traffic the demo needs.
+     Log: hq/traffic.log.
+  3. the sync heartbeats (scripts/store_heartbeat.py): heartbeat docs through each store's sync path every 5 s, plus
+     the clock tick straight to Capella. Head Office's LIVE / QUIET comes from these (story 5). Log: hq/heartbeat.log.
 
 Anything already running is left as is and reported. Run with the project's virtualenv Python (`make hq` does).
 """
@@ -23,8 +26,10 @@ PORT = 8600
 LOG = ROOT / "hq" / "bridge.log"
 TRAFFIC_LOG = ROOT / "hq" / "traffic.log"
 TRAFFIC_STORE = "20873"
-TRAFFIC_ARGS = ["scripts/simulate_traffic.py", "--store", TRAFFIC_STORE, "--interval", "5"]
+TRAFFIC_ARGS = ["scripts/simulate_traffic.py", "--store", TRAFFIC_STORE, "--interval", "5", "--via-app-services"]
 HEALTH = f"http://127.0.0.1:{PORT}/hq/health"
+HEARTBEAT_LOG = ROOT / "hq" / "heartbeat.log"
+HEARTBEAT = "scripts/store_heartbeat.py"
 TIMEOUT = 60  # seconds for the Kafka consumer to join and get its partitions
 
 
@@ -74,13 +79,34 @@ def start_traffic() -> int:
         lines = "\n".join(TRAFFIC_LOG.read_text(errors="replace").splitlines()[-15:])
         print(f"FAIL  store {TRAFFIC_STORE} traffic exited (code {proc.returncode}). Last lines of hq/traffic.log:\n{lines}")
         return 1
-    print(f"OK    store {TRAFFIC_STORE} traffic running (pid {proc.pid}), an order every 5 s into Capella   log: hq/traffic.log")
+    print(f"OK    store {TRAFFIC_STORE} traffic running (pid {proc.pid}), an order every 5 s through the App Endpoint   log: hq/traffic.log")
+    return 0
+
+
+def start_heartbeat() -> int:
+    out = subprocess.run(["pgrep", "-f", HEARTBEAT], capture_output=True, text=True).stdout.split()
+    if out:
+        print(f"OK    sync heartbeats already running (pid {out[0]})")
+        return 0
+    with HEARTBEAT_LOG.open("w") as log:
+        proc = subprocess.Popen([sys.executable, HEARTBEAT], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+    time.sleep(8)  # the Capella connection and the first beat on each path
+    if proc.poll() is not None:
+        lines = "\n".join(HEARTBEAT_LOG.read_text(errors="replace").splitlines()[-15:])
+        print(f"FAIL  sync heartbeats exited (code {proc.returncode}). Last lines of hq/heartbeat.log:\n{lines}")
+        return 1
+    downs = [l for l in HEARTBEAT_LOG.read_text(errors="replace").splitlines() if " DOWN " in l]
+    if downs:
+        print(f"WARN  sync heartbeats running (pid {proc.pid}) but a path is failing:\n      " + "\n      ".join(downs))
+    else:
+        print(f"OK    sync heartbeats running (pid {proc.pid}), every 5 s   log: hq/heartbeat.log")
     return 0
 
 
 def main() -> int:
     code = start_bridge()
-    return code or start_traffic()
+    return code or start_traffic() or start_heartbeat()
 
 
 def start_bridge() -> int:

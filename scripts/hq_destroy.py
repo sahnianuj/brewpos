@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Stop what `make hq` started: the HQ bridge on :8600 and store 20873's order simulator. Run it after
+Stop what `make hq` started: the HQ bridge on :8600, store 20873's order simulator and the sync heartbeats. Run it after
 `make confluent-deploy` (the bridge reads .env only at startup, so an old one keeps pointing at the old cluster),
 before `make confluent-destroy`, or when the demo is over. Then `make hq` starts both again.
 
 Stops a process only if it is the HQ bridge (`hq.bridge` in its command line) or the 20873 simulator
-(`simulate_traffic.py --store 20873`); anything else on :8600, and other stores' simulators, are left alone.
+(`simulate_traffic.py --store 20873`) or the heartbeat writer (`store_heartbeat.py`); anything else on :8600, and other stores' simulators, are left alone.
 """
 from __future__ import annotations
 
@@ -40,9 +40,20 @@ def stop_traffic() -> None:
         print(f"Stopped store 20873 traffic (pid {pid}).")
 
 
+def stop_heartbeat() -> None:
+    out = subprocess.run(["pgrep", "-f", "scripts/store_heartbeat.py"], capture_output=True, text=True)
+    pids = [int(p) for p in out.stdout.split()]
+    if not pids:
+        print("No sync heartbeats running.")
+    for pid in pids:
+        os.kill(pid, signal.SIGTERM)
+        print(f"Stopped the sync heartbeats (pid {pid}).")
+
+
 def main() -> int:
     code = stop_bridge()
     stop_traffic()
+    stop_heartbeat()
     return code
 
 

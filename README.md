@@ -336,7 +336,7 @@ Setup is done - go to [Running the app](#running-the-app).
 
 | Target | What it does |
 |---|---|
-| `make dev` | **Start the demo**: Edge Server + proxy, `npm install` if needed, a readiness check, then the web app on http://localhost:5173 |
+| `make dev` | **Start the demo**: Edge Server + proxy, `npm install` if needed, a readiness check, then the web app on http://localhost:6173 |
 | `make test` | Check every connection in `.env` and list the ones that fail |
 | `make bootstrap` | `install` + `setup` + index wait + `seed` |
 | `make install` | Create `.venv` and install `requirements.txt` |
@@ -433,7 +433,7 @@ Then, in the browser:
    HTTP/2 - see `edge-server/README.md`), and the app's background
    `fetch()` calls can't show the "proceed anyway?" prompt themselves, so
    without this they fail with **"Failed to fetch"**.
-2. **Open http://localhost:5173**. The setup screen asks for Edge Server's
+2. **Open http://localhost:6173**. The setup screen asks for Edge Server's
    host/port (keep `localhost` / `8443`), a role and its login:
 
 | Role | Username | Password |

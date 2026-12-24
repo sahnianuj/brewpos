@@ -78,17 +78,37 @@ def offline() -> int:
     return 0
 
 
+def restart_if_retrying() -> bool:
+    """Reconnect NOW if the replication is offline and waiting to retry. After a failed connection Edge Server waits
+    2, 4, 8 ... s before each retry, up to 5 minutes, and its config has no setting for that. So after an App Endpoint
+    pause it can sit out minutes of a link that's already back. Stopping the task and starting it again from
+    config.json connects at once. A replication stopped on purpose (`make offline`) isn't "offline", so it's left
+    alone. Returns True if it restarted one."""
+    waiting = [t for t in tasks() if str(t.get("status", "")).lower() == "offline"]
+    if not waiting:
+        return False
+    for t in waiting:
+        call("DELETE", f"/_replicate/{t['task_id']}")
+    status, body = call("POST", "/_replicate", json.loads(CONFIG.read_text())["replications"][0])
+    if status >= 300:
+        raise RuntimeError(f"could not restart Edge Server's replication: HTTP {status} {body[:200]}")
+    return True
+
+
 def online() -> int:
-    if any(str(t.get("status", "")).lower() != "stopped" for t in tasks()):
+    if restart_if_retrying():
+        print("Edge Server was waiting to retry the link: restarted its replication, so it reconnects now...")
+    elif any(str(t.get("status", "")).lower() != "stopped" for t in tasks()):
         print("Already online.")
         show()
         return 0
-    repl = json.loads(CONFIG.read_text())["replications"][0]
-    status, body = call("POST", "/_replicate", repl)
-    if status >= 300:
-        print(f"Could not restart replication: HTTP {status} {body}\n"
-              "Fallback: `docker restart brewpos-edge-server` restarts it from config.json.")
-        return 1
+    else:
+        repl = json.loads(CONFIG.read_text())["replications"][0]
+        status, body = call("POST", "/_replicate", repl)
+        if status >= 300:
+            print(f"Could not restart replication: HTTP {status} {body}\n"
+                  "Fallback: `docker restart brewpos-edge-server` restarts it from config.json.")
+            return 1
     print("Store is ONLINE again - writes made while offline are flushing to Capella...")
     for _ in range(15):
         time.sleep(1)

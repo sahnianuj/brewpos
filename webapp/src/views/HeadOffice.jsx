@@ -6,13 +6,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getConfig } from "../edge/config.js";
 
 const STORE_NAMES = { 10492: "Market St & 5th Ave", 20873: "Pike & 4th" };
-const LATE_SECONDS = 120; // an order that reached Kafka 2+ min after it was made was held by an outage
+const LATE_SECONDS = 30; // an order that reached Kafka 30+ s after it was made was held by an outage (normal: ~1 s)
 const MINUTES = 60;
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "-");
 const hhmmss = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-");
 const minuteKey = (ms) => new Date(Math.floor(ms / 60000) * 60000).toISOString().replace(".000Z", "Z");
+// A duration as "45 s" under 2 minutes, else "3 min": outages are detected after 30 s now, not 2 min.
+const dur = (sec) => (sec < 120 ? `${Math.round(sec)} s` : `${Math.round(sec / 60)} min`);
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 function emptyState() {
@@ -36,7 +38,7 @@ function applyEvent(st, kind, d) {
     const last = !store.last_order_at || d.created_at > store.last_order_at ? d.created_at : store.last_order_at;
     next.stores = { ...next.stores, [d.store_id]: { ...store, last_order_at: last } };
     next.orders = { ...next.orders, [d.order_id]: d };
-    if (d.first_seen) {
+    if (d.first_seen && !st.orders[d.order_id]) { // an order the snapshot already counted isn't counted twice
       const k = `${d.store_id}|${minuteKey(Date.parse(d.first_arrived_at))}`;
       next.arrivals = { ...next.arrivals, [k]: (next.arrivals[k] || 0) + 1 };
     }
@@ -44,8 +46,17 @@ function applyEvent(st, kind, d) {
     next.sales = { ...next.sales, [`${d.store_id}|${d.minute}`]: d };
   } else if (kind === "alert") {
     next.alerts = { ...next.alerts, [`${d.store_id}|${d.kind}|${d.last_order_at}`]: d };
+    // The store's status is its LATEST alert by detected_at (the bridge's rule), recomputed here rather than taken
+    // from d.store_status: after a reconnect, events and the snapshot can land in either order, and an older
+    // QUIET applied after a newer BACK must not leave the tile QUIET.
+    const latest = Object.values(next.alerts)
+      .filter((a) => a.store_id === d.store_id)
+      .reduce((a, b) => (b.detected_at > a.detected_at ? b : a));
     const store = next.stores[d.store_id] || { store_id: d.store_id, last_order_at: null };
-    next.stores = { ...next.stores, [d.store_id]: { ...store, status: d.store_status, status_since: d.detected_at } };
+    next.stores = {
+      ...next.stores,
+      [d.store_id]: { ...store, status: latest.kind === "QUIET" ? "QUIET" : "LIVE", status_since: latest.detected_at },
+    };
   } else if (kind === "health") {
     next.health = d;
   }
@@ -74,42 +85,53 @@ export default function HeadOffice() {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    let es;
     let cancelled = false;
+    // Stream events that arrive while a snapshot is loading wait here and are applied ON TOP of it. Otherwise the
+    // snapshot (taken a moment earlier) would overwrite them, e.g. a BACK that landed during the reload after a
+    // bridge restart, and the tile would stay QUIET until the store's next alert.
+    let buffer = null;
     async function load() {
+      buffer = [];
       try {
         const res = await fetch(`${bridgeUrl}/hq/snapshot`);
         if (!res.ok) throw new Error(`snapshot ${res.status}`);
         const snap = await res.json();
         if (!cancelled) {
-          setSt((prev) => ({ ...fromSnapshot(snap), health: prev.health }));
+          const pending = buffer;
+          setSt((prev) => pending.reduce((acc, [kind, d]) => applyEvent(acc, kind, d),
+                                         { ...fromSnapshot(snap), health: prev.health }));
           setError("");
         }
       } catch (e) {
         if (!cancelled) setError(`Can't reach the HQ bridge at ${bridgeUrl} (${e.message}). Is make hq running?`);
+      } finally {
+        buffer = null;
       }
     }
-    load().then(() => {
-      if (cancelled) return;
-      es = new EventSource(`${bridgeUrl}/hq/stream`);
-      let dropped = false;
-      es.onopen = () => {
-        setConnected(true);
-        if (dropped) load(); // reconnected: the stream may have missed events, so reload the snapshot
-        dropped = false;
-      };
-      es.onerror = () => {
-        setConnected(false);
-        dropped = true;
-      };
-      for (const kind of ["order", "sales", "alert", "health"]) {
-        es.addEventListener(kind, (e) => setSt((prev) => applyEvent(prev, kind, JSON.parse(e.data))));
-      }
-    });
-    const tick = setInterval(() => setNow(Date.now()), 5000);
+    // Open the stream first, then load the snapshot, so nothing falls between the two.
+    const es = new EventSource(`${bridgeUrl}/hq/stream`);
+    let dropped = false;
+    es.onopen = () => {
+      setConnected(true);
+      if (dropped) load(); // reconnected (e.g. the bridge restarted): events were missed, so reload the snapshot
+      dropped = false;
+    };
+    es.onerror = () => {
+      setConnected(false);
+      dropped = true;
+    };
+    for (const kind of ["order", "sales", "alert", "health"]) {
+      es.addEventListener(kind, (e) => {
+        const d = JSON.parse(e.data);
+        if (buffer) buffer.push([kind, d]);
+        else setSt((prev) => applyEvent(prev, kind, d));
+      });
+    }
+    load();
+    const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       cancelled = true;
-      es?.close();
+      es.close();
       clearInterval(tick);
     };
   }, [bridgeUrl]);
@@ -157,13 +179,13 @@ export default function HeadOffice() {
           <ul className="hq-alert-list">
             {alerts.map((a) => (
               <li key={`${a.store_id}|${a.kind}|${a.last_order_at}`} className={a.kind === "QUIET" ? "quiet" : "back"}>
-                <span className="hq-time">{hhmm(a.detected_at)}</span>
+                <span className="hq-time">{hhmmss(a.detected_at)}</span>
                 <span>{a.store_id}</span>
                 <strong>{a.kind === "QUIET" ? "⚠ QUIET" : "✓ BACK"}</strong>
                 <span>
                   {a.kind === "QUIET"
-                    ? `no orders since ${hhmm(a.last_order_at)}`
-                    : `off ${Math.round(a.gap_minutes)} min · ${a.backlog_orders} orders caught up`}
+                    ? `no sync since ${hhmmss(a.last_order_at)}`
+                    : `off ${dur(a.gap_minutes * 60)} · ${a.backlog_orders} orders caught up`}
                 </span>
               </li>
             ))}
@@ -185,7 +207,7 @@ export default function HeadOffice() {
 
 function StoreTile({ store, totals, now }) {
   const quiet = store.status === "QUIET";
-  const since = store.status_since ? Math.max(0, Math.round((now - Date.parse(store.status_since)) / 60000)) : null;
+  const since = store.status_since ? Math.max(0, (now - Date.parse(store.status_since)) / 1000) : null;
   return (
     <div className={quiet ? "hq-tile quiet" : "hq-tile live"}>
       <div className="hq-tile-name">
@@ -193,7 +215,7 @@ function StoreTile({ store, totals, now }) {
       </div>
       <div className="hq-tile-status">
         <span aria-hidden="true">{quiet ? "⚠" : "●"}</span> {quiet ? "QUIET" : "LIVE"}
-        {quiet && since !== null && <span className="hq-tile-since"> {since} min</span>}
+        {quiet && since !== null && <span className="hq-tile-since"> {dur(since)}</span>}
       </div>
       <div>last order {hhmm(store.last_order_at)}</div>
       <div>
@@ -289,7 +311,7 @@ function LiveOrders({ orders }) {
             <span className="muted">made {hhmm(o.created_at)}</span>
           </div>
           {o.lag_seconds >= LATE_SECONDS && (
-            <div className="hq-late">⟲ arrived {Math.round(o.lag_seconds / 60)} min late (outage)</div>
+            <div className="hq-late">⟲ arrived {dur(o.lag_seconds)} late (outage)</div>
           )}
         </li>
       ))}

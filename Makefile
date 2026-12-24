@@ -95,7 +95,7 @@ dev: $(EDGE_FILES) webapp/node_modules/.package-lock.json ## Start the demo: Edg
 	$(EDGE_COMPOSE) up -d
 	@$(PYTHON) scripts/wait_for_edge.py
 	@echo ""
-	@echo "  Web app:  http://localhost:5173"
+	@echo "  Web app:  http://localhost:6173"
 	@echo "  First time in this browser: open https://localhost:8443 and accept the"
 	@echo "  certificate warning (or enable chrome://flags/#allow-insecure-localhost)."
 	@echo "  Logins: README.md > Device credentials (e.g. register-1 / Register2026!)."
@@ -166,13 +166,13 @@ flink-status: ## Flink: list every statement with its phase
 finance: ## Story 6: finance's sales per store from the orders Iceberg table (DuckDB + Tableflow); DAY=, or OUTAGE="start,end" STORE=
 	$(PYTHON) scripts/finance_query.py $(if $(DAY),--day $(DAY)) $(if $(OUTAGE),--outage "$(OUTAGE)" --store $(or $(STORE),10492))
 
-hq: .env ## Story 7: start the HQ bridge on :8600 + store 20873's order traffic in the background, print OK for each
+hq: .env ## Story 7: start the HQ bridge on :8600 + store 20873's order traffic + the sync heartbeats in the background, print OK for each
 	@$(PYTHON) scripts/hq_start.py
 
 hq-logs: ## Story 7: follow the HQ bridge's log (hq/bridge.log); Ctrl-C stops following, not the bridge
 	tail -f hq/bridge.log
 
-hq-destroy: ## Story 7: stop what make hq started (bridge + 20873 traffic), e.g. after confluent-deploy or before confluent-destroy
+hq-destroy: ## Story 7: stop what make hq started (bridge + 20873 traffic + heartbeats), e.g. after confluent-deploy or before confluent-destroy
 	python3 scripts/hq_destroy.py
 
 demo-preflight: .env ## Story 9: check the whole demo pipeline (Edge Server, connector, Flink, HQ bridge, 20873 traffic, Tableflow)

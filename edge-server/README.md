@@ -67,7 +67,7 @@ origin straight to port `59840` is blocked by the browser itself, auth
 notwithstanding:
 
 ```bash
-curl -i http://localhost:59840/store.pos.orders/ -H "Origin: http://localhost:5173"
+curl -i http://localhost:59840/store.pos.orders/ -H "Origin: http://localhost:6173"
 # no Access-Control-Allow-Origin in the response, confirmed
 ```
 
@@ -83,7 +83,7 @@ directly. Verify:
 
 ```bash
 curl -ki -X OPTIONS https://localhost:8443/store.pos.orders/ \
-  -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET"
+  -H "Origin: http://localhost:6173" -H "Access-Control-Request-Method: GET"
 # expect 204 + Access-Control-Allow-Origin: *
 ```
 

@@ -95,7 +95,8 @@ def traffic(snap: dict) -> dt.datetime | None:
     last = dt.datetime.fromisoformat(store["last_order_at"].replace("Z", "+00:00"))
     age = (dt.datetime.now(dt.timezone.utc) - last).total_seconds()
     if age > 120:
-        report("FAIL", "Store 20873 traffic", f"last order {age / 60:.0f} min ago - start it: make hq (starts the bridge and this traffic)")
+        report("FAIL", "Store 20873 traffic", f"last order {age / 60:.0f} min ago - its orders go through the App Endpoint: "
+               "is it paused? Is the simulator running (tail hq/traffic.log; make hq starts it)?")
     else:
         report("OK", "Store 20873 traffic", f"last order {age:.0f} s ago")
     return last

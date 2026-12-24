@@ -123,6 +123,20 @@ function (doc, oldDoc) {
  * items touch, and into the placing customer's personal channel.
  * ------------------------------------------------------------------- */
 function (doc, oldDoc) {
+  // Sync heartbeats (scripts/store_heartbeat.py): `heartbeat::<store>` is
+  // rewritten every few seconds THROUGH the store's sync path (10492 via
+  // Edge Server, 20873 via this App Endpoint's REST API), so it reaches
+  // Capella - and Kafka's orders.raw - only while that path is up. Flink
+  // decides LIVE/QUIET from these, not from orders (flink/05-store-alerts.sql).
+  // `heartbeat::clock` is written straight to Capella (bypassing App
+  // Services) and only keeps Flink's clock moving; it arrives here by import.
+  // No channel: no device ever pulls a heartbeat, so it never shows up in a
+  // store's local queries. No storeId field either, for the same reason.
+  if (doc.type === "heartbeat" || (oldDoc && oldDoc.type === "heartbeat")) {
+    if (!doc._deleted && !doc.source) throw({ forbidden: "heartbeat missing source" });
+    return;
+  }
+
   if (doc._deleted) {
     requireRole("manager");
     return;

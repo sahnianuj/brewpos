@@ -169,6 +169,7 @@ FROM (
 )
 WHERE POSITION('_sync:' IN doc_id) <> 1          -- ID starts with _sync: App Services / Edge Server bookkeeping, skipped
   AND POSITION('counter::' IN doc_id) <> 1       -- ID starts with counter:: order-number counters, skipped
+  AND POSITION('heartbeat::' IN doc_id) <> 1     -- ID starts with heartbeat:: sync heartbeats for 05-store-alerts, skipped
   AND NOT (                                      -- and it is NOT a good order (the same test as INSERT 1)
     JSON_VALUE(raw_json, '$.type') = 'order'
     AND JSON_VALUE(raw_json, '$.storeId') IS NOT NULL
